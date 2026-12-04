@@ -1,0 +1,152 @@
+"""Модели БД. Ядро продукта — правило повторения и вычисляемое напоминание."""
+import enum
+from datetime import date, datetime
+from typing import List, Optional
+
+from sqlalchemy import Boolean, Date, DateTime, Enum, ForeignKey, Integer, String, Text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db.session import Base
+
+
+class ServiceType(str, enum.Enum):
+    """Типы работ: у каждого свой набор правил повторения."""
+
+    oil = "oil"                # замена масла
+    detailing = "detailing"    # детейлинг
+    anti_corrosion = "anti_corrosion"  # антикор / днище
+    wash = "wash"              # мойка днища / сезонная мойка
+
+
+class RuleMode(str, enum.Enum):
+    interval_km = "interval_km"
+    interval_months = "interval_months"
+    both = "both"        # что раньше
+    seasonal = "seasonal"
+    manual = "manual"
+
+
+class ReminderStatus(str, enum.Enum):
+    due = "due"
+    sent = "sent"
+    snoozed = "snoozed"
+    done = "done"
+    dismissed = "dismissed"
+
+
+def _utcnow() -> datetime:
+    return datetime.utcnow()
+
+
+class User(Base):
+    """Мастер — самозанятый. Привязка к Telegram."""
+
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tg_user_id: Mapped[int] = mapped_column(Integer, unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    tg_username: Mapped[Optional[str]] = mapped_column(String(64), default=None)
+    timezone: Mapped[str] = mapped_column(String(64), default="Europe/Moscow")
+    digest_hour: Mapped[int] = mapped_column(Integer, default=9)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
+
+    clients: Mapped[List["Client"]] = relationship(back_populates="owner", cascade="all, delete-orphan")
+
+
+class Client(Base):
+    __tablename__ = "clients"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    phone: Mapped[Optional[str]] = mapped_column(String(32), default=None)
+    tg_username: Mapped[Optional[str]] = mapped_column(String(64), default=None)
+    notes: Mapped[Optional[str]] = mapped_column(Text, default=None)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
+
+    owner: Mapped["User"] = relationship(back_populates="clients")
+    vehicles: Mapped[List["Vehicle"]] = relationship(back_populates="client", cascade="all, delete-orphan")
+    services: Mapped[List["Service"]] = relationship(back_populates="client", cascade="all, delete-orphan")
+
+
+class Vehicle(Base):
+    __tablename__ = "vehicles"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    client_id: Mapped[int] = mapped_column(ForeignKey("clients.id"), index=True)
+    make: Mapped[str] = mapped_column(String(64))
+    model: Mapped[str] = mapped_column(String(64))
+    year: Mapped[Optional[int]] = mapped_column(Integer, default=None)
+    plate: Mapped[Optional[str]] = mapped_column(String(16), default=None)
+    current_mileage: Mapped[Optional[int]] = mapped_column(Integer, default=None)
+
+    client: Mapped["Client"] = relationship(back_populates="vehicles")
+
+
+class PlannedVisit(Base):
+    """Запланированный будущий визит (зелёный/жёлтый в макете)."""
+
+    __tablename__ = "planned_visits"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    client_id: Mapped[int] = mapped_column(ForeignKey("clients.id"), index=True)
+    service_type: Mapped[ServiceType] = mapped_column(Enum(ServiceType))
+    planned_for: Mapped[date] = mapped_column(Date)
+    slot_note: Mapped[Optional[str]] = mapped_column(String(120), default=None)
+    confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class Service(Base):
+    """Совершённый визит — источник для пересчёта следующего напоминания."""
+
+    __tablename__ = "services"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    client_id: Mapped[int] = mapped_column(ForeignKey("clients.id"), index=True)
+    vehicle_id: Mapped[Optional[int]] = mapped_column(ForeignKey("vehicles.id"), default=None)
+    service_type: Mapped[ServiceType] = mapped_column(Enum(ServiceType))
+    done_at: Mapped[date] = mapped_column(Date)
+    mileage: Mapped[Optional[int]] = mapped_column(Integer, default=None)
+    price: Mapped[Optional[int]] = mapped_column(Integer, default=None)
+    notes: Mapped[Optional[str]] = mapped_column(Text, default=None)
+
+    client: Mapped["Client"] = relationship(back_populates="services")
+
+
+class Rule(Base):
+    """Правило повторения для клиента+авто+работы."""
+
+    __tablename__ = "rules"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    client_id: Mapped[int] = mapped_column(ForeignKey("clients.id"), index=True)
+    vehicle_id: Mapped[Optional[int]] = mapped_column(ForeignKey("vehicles.id"), default=None)
+    service_type: Mapped[ServiceType] = mapped_column(Enum(ServiceType))
+    mode: Mapped[RuleMode] = mapped_column(Enum(RuleMode), default=RuleMode.both)
+    interval_km: Mapped[Optional[int]] = mapped_column(Integer, default=None)
+    interval_months: Mapped[Optional[int]] = mapped_column(Integer, default=None)
+
+
+class Reminder(Base):
+    """Вычисленное напоминание. Создаётся движком по правилу."""
+
+    __tablename__ = "reminders"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    client_id: Mapped[int] = mapped_column(ForeignKey("clients.id"), index=True)
+    rule_id: Mapped[Optional[int]] = mapped_column(ForeignKey("rules.id"), default=None)
+    due_at: Mapped[date] = mapped_column(Date)
+    status: Mapped[ReminderStatus] = mapped_column(Enum(ReminderStatus), default=ReminderStatus.due)
+    message_text: Mapped[Optional[str]] = mapped_column(Text, default=None)
+    sent_at: Mapped[Optional[datetime]] = mapped_column(DateTime, default=None)
+
+
+class MessageLog(Base):
+    __tablename__ = "messages_log"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    client_id: Mapped[int] = mapped_column(ForeignKey("clients.id"), index=True)
+    text: Mapped[str] = mapped_column(Text)
+    channel: Mapped[str] = mapped_column(String(16), default="telegram")
+    sent_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
