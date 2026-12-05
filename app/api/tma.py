@@ -91,7 +91,7 @@ def home(
     return _reminders_payload(db, master.id, horizon_days=30)
 
 
-@router.get("/clients/mine")
+@router.get("/my-clients")
 def my_clients(
     db: Session = Depends(get_db),
     master: User = Depends(current_master),

@@ -35,9 +35,9 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-app.include_router(crm_router)
 app.include_router(tma_router)
 app.include_router(write_router)
+app.include_router(crm_router)
 
 
 @app.get("/health", tags=["system"])

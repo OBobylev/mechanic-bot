@@ -392,7 +392,7 @@ async function renderClients() {
   document.getElementById('fab').style.display = 'flex';
   main.innerHTML = '<div class="loading"><div class="spinner"></div>Загружаю клиентов…</div>';
   try {
-    const [me, list] = await Promise.all([api('/api/me'), api('/api/clients/mine')]);
+    const [me, list] = await Promise.all([api('/api/me'), api('/api/my-clients')]);
     setHeader(me.name, me.tg_username ? '@' + me.tg_username : 'мастер');
     allClients = list;
     drawClients(allClients, me.clients_count);
