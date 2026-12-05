@@ -1,0 +1,102 @@
+"""Telegram-бот: вебхук, /start, кнопка Mini App."""
+import logging
+from contextlib import asynccontextmanager
+from typing import AsyncIterator
+
+from aiogram import Bot, Dispatcher, F, Router
+from aiogram.client.default import DefaultBotProperties
+from aiogram.enums import ParseMode
+from aiogram.filters import CommandStart
+from aiogram.types import (
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    MenuButtonWebApp,
+    Message,
+    WebAppInfo,
+)
+
+from app.core.auth import try_register_master
+from app.core.config import settings
+
+log = logging.getLogger(__name__)
+
+router = Router()
+
+
+def build_webapp_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="📱 Открыть приложение",
+                    web_app=WebAppInfo(url=settings.tma_url),
+                )
+            ]
+        ]
+    )
+
+
+@router.message(CommandStart())
+async def on_start(message: Message) -> None:
+    if message.from_user:
+        try_register_master(
+            tg_user_id=message.from_user.id,
+            name=message.from_user.full_name,
+            username=message.from_user.username,
+        )
+    await message.answer(
+        "Здравствуйте! Это ваш помощник по клиентам.\n\n"
+        "Ведите базу в приложении — а я утром напомню, кому пора на визит: "
+        "замена масла, детейлинг, антикор.",
+        reply_markup=build_webapp_keyboard(),
+    )
+
+
+@router.message(F.web_app_data)
+async def on_webapp_data(message: Message) -> None:
+    await message.answer("Принято 👍")
+
+
+def build_bot() -> Bot:
+    return Bot(
+        token=settings.bot_token,
+        default=DefaultBotProperties(parse_mode=ParseMode.HTML),
+    )
+
+
+def build_dispatcher() -> Dispatcher:
+    dp = Dispatcher()
+    dp.include_router(router)
+    return dp
+
+
+@asynccontextmanager
+async def bot_webhook_lifespan() -> AsyncIterator[None]:
+    """Регистрирует вебхук в Telegram при старте и снимает при остановке."""
+    if settings.bot_token.startswith("123456:"):
+        log.warning("BOT_TOKEN не задан — бот выключен")
+        yield
+        return
+
+    bot = build_bot()
+    base = settings.public_base_url.rstrip("/")
+    webhook_url = f"{base}/webhook/{settings.webhook_secret}"
+
+    await bot.set_webhook(
+        webhook_url,
+        drop_pending_updates=True,
+        secret_token=settings.webhook_secret,
+    )
+    # Кнопка Mini App в меню чата слева от поля ввода
+    try:
+        await bot.set_chat_menu_button(
+            menu_button=MenuButtonWebApp(text="Приложение", web_app=WebAppInfo(url=settings.tma_url))
+        )
+    except Exception as exc:  # noqa: BLE001 — меню не критично
+        log.warning("Не удалось установить menu button: %s", exc)
+
+    log.info("Вебхук установлен: %s", webhook_url)
+    try:
+        yield
+    finally:
+        await bot.session.close()

@@ -1,14 +1,36 @@
 """Сборка FastAPI-приложения."""
-from fastapi import FastAPI
-from fastapi.responses import RedirectResponse
+import logging
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import AsyncIterator
 
-from app.core.config import settings
+from aiogram.types import Update
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
+
 from app.api.crm import router as crm_router
+from app.bot.bot import bot_webhook_lifespan, build_bot, build_dispatcher
+from app.core.config import settings
+
+logging.basicConfig(
+    level=getattr(logging, settings.log_level.upper(), logging.INFO),
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+)
+log = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    async with bot_webhook_lifespan():
+        yield
+
 
 app = FastAPI(
     title="Механик — напоминания для самозанятых",
-    version="0.1.0",
+    version="0.2.0",
     docs_url="/docs" if not settings.is_prod else None,
+    lifespan=lifespan,
 )
 
 app.include_router(crm_router)
@@ -16,10 +38,35 @@ app.include_router(crm_router)
 
 @app.get("/health", tags=["system"])
 def health() -> dict[str, str]:
-    """Проверка живости. Используется хостингом и мониторингом."""
+    """Проверка живости — используется Render и мониторингом."""
     return {"status": "ok", "env": settings.app_env}
+
+
+@app.post("/webhook/{secret}", include_in_schema=False)
+async def telegram_webhook(secret: str, request: Request) -> dict:
+    """Приём update от Telegram. Проверяет секрет в пути и заголовке."""
+    if secret != settings.webhook_secret:
+        raise HTTPException(status_code=403, detail="forbidden")
+    tg_secret = request.headers.get("X-Telegram-Bot-Api-Secret-Token")
+    if tg_secret != settings.webhook_secret:
+        raise HTTPException(status_code=403, detail="forbidden")
+
+    bot = build_bot()
+    dp = build_dispatcher()
+    try:
+        update = Update.model_validate(await request.json(), context={"bot": bot})
+        await dp.feed_update(bot, update)
+    finally:
+        await bot.session.close()
+    return {"ok": True}
+
+
+# TMA-фронт: статика из app/webapp (последняя точка, чтобы не перекрывать /api)
+WEBAPP_DIR = Path(__file__).parent / "webapp"
+if WEBAPP_DIR.exists():
+    app.mount("/webapp", StaticFiles(directory=str(WEBAPP_DIR), html=True), name="webapp")
 
 
 @app.get("/", include_in_schema=False)
 def root() -> RedirectResponse:
-    return RedirectResponse(url=settings.tma_url)
+    return RedirectResponse(url="/webapp/")
