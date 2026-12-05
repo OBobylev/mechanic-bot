@@ -215,6 +215,32 @@
   .tab .ic { font-size: 20px; line-height: 1; }
   .tab.active { color: var(--accent); }
 
+  /* Calendar */
+  .cal-switch { display: flex; background: var(--card-2); border-radius: 12px; padding: 3px; margin-bottom: 12px; }
+  .cal-switch button { flex: 1; padding: 9px; border: none; background: none; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--text-2); font-family: inherit; cursor: pointer; }
+  .cal-switch button.on { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+  .cal-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .cal-nav b { font-size: 15px; }
+  .nav-arrow { width: 34px; height: 34px; border-radius: 10px; border: none; background: var(--card-2); color: var(--text); font-size: 18px; cursor: pointer; }
+  .cal-week { display: flex; flex-direction: column; gap: 8px; }
+  .cal-day { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px; }
+  .cal-day.today { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .cal-day-head { font-size: 12px; font-weight: 700; text-transform: uppercase; color: var(--text-2); margin-bottom: 6px; display: flex; justify-content: space-between; }
+  .cal-day-head small { font-size: 13px; }
+  .cal-empty { color: var(--text-3); font-size: 13px; padding: 2px 0; }
+  .cal-ev { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 9px; margin-bottom: 6px; cursor: pointer; }
+  .cal-ev:last-child { margin-bottom: 0; }
+  .cal-ev.past { background: var(--card-2); }
+  .cal-ev.planned { background: var(--green-soft); }
+  .cal-ev.reminder { background: var(--amber-soft); }
+  .cal-ev-body { flex: 1; min-width: 0; }
+  .cal-ev-body b { display: block; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cal-ev-body span { font-size: 12px; color: var(--text-2); }
+  .cal-ev-tag { font-size: 11px; font-weight: 700; white-space: nowrap; }
+  .cal-list { display: flex; flex-direction: column; gap: 14px; }
+  .cal-group-date { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; color: var(--text-2); margin-bottom: 6px; }
+  .cal-group-date.today { color: var(--accent); }
+
   /* Settings */
   .group { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; margin-bottom: 16px; }
   .s-item { display: flex; align-items: center; gap: 12px; padding: 14px; font-size: 15px; }
@@ -274,6 +300,7 @@
 <nav class="tabbar" id="tabbar">
   <button class="tab active" data-tab="home" onclick="gotoTab('home')"><span class="ic">🏠</span>Главная</button>
   <button class="tab" data-tab="clients" onclick="gotoTab('clients')"><span class="ic">👥</span>Клиенты</button>
+  <button class="tab" data-tab="calendar" onclick="gotoTab('calendar')"><span class="ic">📅</span>Календарь</button>
   <button class="tab" data-tab="settings" onclick="gotoTab('settings')"><span class="ic">⚙️</span>Настройки</button>
 </nav>
 
@@ -408,6 +435,7 @@ function currentTab() {
 function gotoTab(tab) {
   if (tab === 'home') return renderHome();
   if (tab === 'clients') return renderClients();
+  if (tab === 'calendar') return renderCalendar();
   if (tab === 'settings') return renderSettings();
 }
 
@@ -417,7 +445,7 @@ let allClients = [];
 async function renderClients() {
   setActiveTab('clients');
   const main = document.getElementById('main');
-  document.getElementById('fab').style.display = 'flex';
+  document.getElementById('fab').style.display = 'none';
   main.innerHTML = '<div class="loading"><div class="spinner"></div>Загружаю клиентов…</div>';
   try {
     const [me, list] = await Promise.all([api('/api/me'), api('/api/my-clients')]);
@@ -648,6 +676,98 @@ function toggleSw(item) {
   toast(t.classList.contains('on') ? 'Включено' : 'Выключено');
 }
 
+// ---------- CALENDAR ----------
+let calView = 'week';
+let calAnchor = null;
+
+async function renderCalendar(view) {
+  if (view) calView = view;
+  setActiveTab('calendar');
+  const main = document.getElementById('main');
+  document.getElementById('fab').style.display = 'none';
+  main.innerHTML = '<div class="loading"><div class="spinner"></div>Загружаю календарь…</div>';
+  try {
+    const params = new URLSearchParams({ view: calView });
+    if (calAnchor) params.set('anchor', calAnchor);
+    const data = await api('/api/calendar?' + params.toString());
+    const start = new Date(data.start), end = new Date(data.end);
+    const title = calView === 'week'
+      ? `${start.getDate()} ${MONTHS[start.getMonth()]} — ${end.getDate()} ${MONTHS[end.getMonth()]}`
+      : `${MONTHS[start.getMonth()]} ${start.getFullYear()}`;
+
+    let html = `
+      <h2>Календарь <span class="muted">· ${calView === 'week' ? 'неделя' : 'месяц'}</span></h2>
+      <div class="cal-switch">
+        <button class="${calView === 'week' ? 'on' : ''}" onclick="renderCalendar('week')">Неделя</button>
+        <button class="${calView === 'month' ? 'on' : ''}" onclick="renderCalendar('month')">Месяц</button>
+      </div>
+      <div class="cal-nav">
+        <button class="nav-arrow" onclick="calShift(-1)">‹</button>
+        <b>${title}</b>
+        <button class="nav-arrow" onclick="calShift(1)">›</button>
+      </div>`;
+
+    if (calView === 'week') {
+      html += '<div class="cal-week">';
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(start); d.setDate(start.getDate() + i);
+        const iso = d.toISOString().slice(0, 10);
+        const dayEvents = data.events.filter(e => e.date === iso);
+        const isToday = iso === data.today;
+        html += `<div class="cal-day ${isToday ? 'today' : ''}">
+          <div class="cal-day-head">${WEEKDAYS[i]}<small>${d.getDate()}</small></div>
+          ${dayEvents.length ? dayEvents.map(calendarEvent).join('') : '<div class="cal-empty">—</div>'}
+        </div>`;
+      }
+      html += '</div>';
+    } else {
+      // группировка по дням месяца
+      const byDay = {};
+      data.events.forEach(e => { (byDay[e.date] = byDay[e.date] || []).push(e); });
+      html += '<div class="cal-list">';
+      const dates = Object.keys(byDay).sort();
+      if (!dates.length) html += '<div class="empty" style="padding:32px"><p>В этом месяце событий нет</p></div>';
+      dates.forEach(iso => {
+        const d = new Date(iso);
+        html += `<div class="cal-date-group">
+          <div class="cal-group-date ${iso === data.today ? 'today' : ''}">${WEEKDAYS[(d.getDay() + 6) % 7]}, ${d.getDate()} ${MONTHS[d.getMonth()]}</div>
+          ${byDay[iso].map(calendarEvent).join('')}
+        </div>`;
+      });
+      html += '</div>';
+    }
+
+    main.innerHTML = html;
+  } catch (e) {
+    main.innerHTML = `<div class="empty"><div class="ico">⚠️</div><p>Не удалось загрузить календарь<br><small>${esc(e.message)}</small></p><button class="btn secondary" style="margin-top:14px;max-width:220px;margin-left:auto;margin-right:auto" onclick="renderCalendar()">Повторить</button></div>`;
+  }
+}
+
+function calendarEvent(e) {
+  const label = TYPE_LABEL[e.service_type] || 'Работа';
+  const kind = e.type === 'past' ? 'past' : e.type === 'planned' ? 'planned' : 'reminder';
+  const tag = e.type === 'past' ? 'был' : e.type === 'planned' ? 'план' : 'напомнить';
+  const color = e.type === 'past' ? 'var(--text-2)' : e.type === 'planned' ? 'var(--green)' : 'var(--amber)';
+  return `<div class="cal-ev ${kind}" onclick="openClient(${e.client_id})">
+    <div class="cal-ev-body">
+      <b>${esc(e.client_name)}</b>
+      <span>${label}</span>
+    </div>
+    <span class="cal-ev-tag" style="color:${color}">${tag}</span>
+  </div>`;
+}
+
+function calShift(dir) {
+  const base = calAnchor ? new Date(calAnchor) : new Date();
+  if (calView === 'week') base.setDate(base.getDate() + dir * 7);
+  else base.setMonth(base.getMonth() + dir);
+  calAnchor = base.toISOString().slice(0, 10);
+  renderCalendar();
+}
+
+const MONTHS = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+const WEEKDAYS = ['пн','вт','ср','чт','пт','сб','вс'];
+
 // ---------- CLIENT ----------
 async function openClient(id) {
   setActiveTab('clients');
@@ -676,14 +796,14 @@ async function openClient(id) {
       </div>`;
 
     if (planned.length) {
-      html += `<div class="section-title">📅 Планируемые визиты</div><div class="card planned">`;
+      html += `<div class="section-title">🔔 Напоминания (${planned.length})</div><div class="card planned">`;
       html += planned.map(p => {
         const tent = !p.confirmed;
         return `<div class="plan ${tent ? 'tent' : ''}">
           <div class="pi"><div class="pd">${esc(p.planned_for)}</div>
           <div class="pt">${TYPE_LABEL[p.service_type] || 'Работа'}</div>
           <div class="pm">${esc(p.slot_note || '')}</div></div>
-          <span class="tag">${tent ? 'ожидает' : 'записан'}</span>
+          <span class="tag">${tent ? 'к визиту' : 'записан'}</span>
         </div>
         <button class="btn done-btn" onclick="plannedDone(${p.id}, ${c.id}, '${p.service_type}')">✓ Визит был</button>`;
       }).join('');
@@ -717,7 +837,7 @@ function openAddVisit(clientId, presetType) {
   currentClientId = clientId;
   const types = Object.entries(TYPE_LABEL).map(([k, v]) =>
     `<option value="${k}" ${presetType === k ? 'selected' : ''}>${v}</option>`).join('');
-  document.getElementById('sheetTitle').textContent = 'Визит состоялся';
+  document.getElementById('sheetTitle').textContent = 'Новый визит';
   document.getElementById('sheetBody').innerHTML = `
     <div class="field"><label>Услуга</label><select id="vType">${types}</select></div>
     <div class="field-row">
@@ -725,7 +845,8 @@ function openAddVisit(clientId, presetType) {
       <div class="field"><label>Пробег, км</label><input id="vKm" inputmode="numeric" placeholder="необязательно"></div>
     </div>
     <div class="field"><label>Стоимость, ₽</label><input id="vPrice" inputmode="numeric" placeholder="необязательно"></div>
-    <button class="btn primary" onclick="submitVisit(null)">Сохранить визит</button>
+    <p class="form-note">Дата в будущем — добавится как напоминание/план. Прошлая — как состоявшийся визит.</p>
+    <button class="btn primary" onclick="submitVisit(null)">Сохранить</button>
   `;
   document.getElementById('vDate').value = new Date().toISOString().slice(0, 10);
   document.getElementById('backdrop').classList.add('open');
@@ -761,7 +882,8 @@ async function submitVisit(plannedId) {
       : '/api/clients/' + currentClientId + '/visits';
     const res = await api(url, { method: 'POST', body: JSON.stringify(payload) });
     closeSheet();
-    toast(res.next_due ? 'Записано. Напомню примерно ' + humanDate(res.next_due) : 'Визит сохранён');
+    if (res.planned) toast('Добавлено в напоминания на ' + humanDate(payload.done_at));
+    else toast(res.next_due ? 'Записано. Напомню примерно ' + humanDate(res.next_due) : 'Визит сохранён');
     openClient(currentClientId);
   } catch (e) {
     toast('Ошибка: ' + e.message);

@@ -160,13 +160,29 @@ def add_visit(
     db: Session = Depends(get_db),
     master: User = Depends(current_master),
 ) -> dict:
-    """Добавить визит клиенту из карточки. Пересчитывает напоминание."""
+    """Добавить визит клиенту.
+
+    Если дата в будущем — сохраняется как планируемый визит.
+    Иначе — как состоявшийся факт, с пересчётом напоминания.
+    """
     client = db.get(Client, client_id)
     if not client or client.owner_id != master.id:
         raise HTTPException(404, "Клиент не найден")
 
     vehicle = db.query(Vehicle).filter_by(client_id=client.id).first()
     done_at = payload.done_at or date.today()
+
+    # Будущая дата → это план, а не факт
+    if done_at > date.today():
+        db.add(PlannedVisit(
+            client_id=client.id,
+            service_type=payload.service_type,
+            planned_for=done_at,
+            slot_note=payload.notes or None,
+            confirmed=False,
+        ))
+        db.commit()
+        return {"ok": True, "planned": True, "next_due": None}
 
     db.add(Service(
         client_id=client.id,
