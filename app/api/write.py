@@ -25,10 +25,26 @@ from scripts.seed import seed_for_master
 router = APIRouter(prefix="/api", tags=["tma-write"])
 
 DEFAULT_RULES = {
-    ServiceType.oil: (RuleMode.both, 10000, 10),
+    ServiceType.oil: (RuleMode.both, 10000, 12),
+    ServiceType.filters: (RuleMode.interval_km, 15000, None),
+    ServiceType.brakes: (RuleMode.interval_km, 40000, None),
+    ServiceType.tires: (RuleMode.seasonal, None, None),
+    ServiceType.fluids: (RuleMode.interval_months, None, 24),
+    ServiceType.spark_plugs: (RuleMode.interval_km, 30000, None),
+    ServiceType.timing: (RuleMode.interval_km, 90000, None),
+    ServiceType.battery: (RuleMode.interval_months, None, 12),
+    ServiceType.suspension: (RuleMode.interval_km, 80000, None),
+    ServiceType.diagnostics: (RuleMode.interval_months, None, 12),
+    ServiceType.inspection: (RuleMode.both, 15000, 12),
+    ServiceType.climate: (RuleMode.interval_months, None, 24),
+    ServiceType.transmission: (RuleMode.interval_km, 60000, None),
     ServiceType.detailing: (RuleMode.seasonal, None, None),
+    ServiceType.wash: (RuleMode.seasonal, None, None),
+    ServiceType.polish: (RuleMode.interval_months, None, 12),
+    ServiceType.ceramic: (RuleMode.interval_months, None, 24),
+    ServiceType.interior: (RuleMode.interval_months, None, 12),
+    ServiceType.headlights: (RuleMode.interval_months, None, 12),
     ServiceType.anti_corrosion: (RuleMode.interval_months, None, 18),
-    ServiceType.wash: (RuleMode.interval_months, None, 3),
 }
 
 

@@ -10,12 +10,30 @@ from app.db.session import Base
 
 
 class ServiceType(str, enum.Enum):
-    """Типы работ: у каждого свой набор правил повторения."""
+    """Категории работ. Исторически хранится в БД как строка — расширение безопасно."""
 
-    oil = "oil"                # замена масла
-    detailing = "detailing"    # детейлинг
+    # Автосервис
+    oil = "oil"                        # замена масла и фильтра
+    filters = "filters"                # воздушный/салонный фильтр
+    brakes = "brakes"                  # тормозные колодки/диски
+    tires = "tires"                    # шиномонтаж, сезонная смена
+    fluids = "fluids"                  # антифриз, тормозная жидкость
+    spark_plugs = "spark_plugs"        # свечи зажигания
+    timing = "timing"                  # ремень/цепь ГРМ
+    battery = "battery"                # АКБ
+    suspension = "suspension"          # подвеска, амортизаторы
+    diagnostics = "diagnostics"        # компьютерная диагностика
+    inspection = "inspection"          # техосмотр / ТО
+    climate = "climate"                # кондиционер, фреон
+    transmission = "transmission"      # масло АКПП/МКПП
+    # Детейлинг
+    detailing = "detailing"            # комплексный детейлинг
+    wash = "wash"                      # мойка / мойка днища
+    polish = "polish"                  # полировка кузова
+    ceramic = "ceramic"                # керамика / защитные покрытия
+    interior = "interior"              # химчистка салона
+    headlights = "headlights"          # полировка фар, бронирование
     anti_corrosion = "anti_corrosion"  # антикор / днище
-    wash = "wash"              # мойка днища / сезонная мойка
 
 
 class RuleMode(str, enum.Enum):

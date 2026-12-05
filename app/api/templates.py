@@ -11,13 +11,54 @@ from app.db.session import get_db
 
 router = APIRouter(prefix="/api", tags=["templates"])
 
-# Значения по умолчанию, если у мастера ещё нет своих сценариев
-DEFAULTS = [
-    ("oil", "Замена масла", "🛢️", RuleMode.both, 10000, 10),
-    ("detailing", "Детейлинг", "✨", RuleMode.seasonal, None, None),
-    ("anti_corrosion", "Антикор / днище", "🛡️", RuleMode.interval_months, None, 18),
-    ("wash", "Мойка", "🧽", RuleMode.interval_months, None, 3),
-]
+
+def build_defaults() -> List[tuple]:
+    """Базовый каталог: (категория, название, иконка, режим, км, мес).
+
+    Интервалы — общепринятые регламенты. Мастер может менять их и удалять лишние.
+    """
+    return [
+        # ---------- Автосервис ----------
+        ("oil",            "Замена масла и фильтра",       "🛢️", RuleMode.both, 10000, 12),
+        ("oil",            "Замена масла (синтетика)",     "🛢️", RuleMode.both, 15000, 12),
+        ("filters",        "Воздушный фильтр",             "💨", RuleMode.both, 15000, 12),
+        ("filters",        "Топливный фильтр",             "⛽", RuleMode.interval_km, 30000, None),
+        ("brakes",         "Тормозные колодки (перед)",    "🛞", RuleMode.interval_km, 40000, None),
+        ("brakes",         "Тормозные колодки (зад)",      "🛞", RuleMode.interval_km, 60000, None),
+        ("brakes",         "Тормозные диски",              "🛞", RuleMode.interval_km, 80000, None),
+        ("tires",          "Шиномонтаж: лето / зима",      "🆚", RuleMode.seasonal, None, None),
+        ("tires",          "Балансировка колёс",           "⚖️", RuleMode.interval_km, 15000, None),
+        ("fluids",         "Антифриз / охлаждающая",       "🧪", RuleMode.interval_months, None, 36),
+        ("fluids",         "Тормозная жидкость",           "🧪", RuleMode.both, 30000, 24),
+        ("fluids",         "Жидкость ГУР",                 "💧", RuleMode.interval_km, 60000, None),
+        ("spark_plugs",    "Свечи зажигания",              "⚡", RuleMode.interval_km, 30000, None),
+        ("timing",         "Ремень ГРМ",                   "⏱️", RuleMode.interval_km, 90000, None),
+        ("battery",        "Аккумулятор (проверка)",       "🔋", RuleMode.interval_months, None, 12),
+        ("suspension",     "Амортизаторы",                 "🔧", RuleMode.interval_km, 80000, None),
+        ("suspension",     "Развал-схождение",             "📐", RuleMode.interval_km, 20000, 12),
+        ("diagnostics",    "Компьютерная диагностика",     "💻", RuleMode.interval_months, None, 12),
+        ("inspection",     "Плановое ТО",                  "📋", RuleMode.both, 15000, 12),
+        ("climate",        "Заправка кондиционера",        "❄️", RuleMode.interval_months, None, 24),
+        ("transmission",   "Масло АКПП",                   "⚙️", RuleMode.interval_km, 60000, None),
+        ("transmission",   "Масло МКПП",                   "⚙️", RuleMode.interval_km, 80000, None),
+        # ---------- Детейлинг ----------
+        ("detailing",      "Комплексный детейлинг",        "✨", RuleMode.seasonal, None, None),
+        ("polish",         "Полировка кузова",             "🪞", RuleMode.interval_months, None, 12),
+        ("ceramic",        "Керамическое покрытие",        "💎", RuleMode.interval_months, None, 24),
+        ("ceramic",        "Гидрофоб / жидкое стекло",     "💧", RuleMode.interval_months, None, 12),
+        ("wash",           "Мойка днища",                  "🧽", RuleMode.seasonal, None, None),
+        ("wash",           "Экспресс-мойка",               "🚿", RuleMode.interval_months, None, 1),
+        ("interior",       "Химчистка салона",             "🧴", RuleMode.interval_months, None, 12),
+        ("interior",       "Химчистка кожаного салона",    "🪑", RuleMode.interval_months, None, 6),
+        ("headlights",     "Полировка фар",                "🔦", RuleMode.interval_months, None, 12),
+        ("headlights",     "Бронирование фар",             "🛡️", RuleMode.interval_months, None, 36),
+        ("anti_corrosion", "Антикор днища",                "🛡️", RuleMode.interval_months, None, 18),
+        ("anti_corrosion", "Обработка арок",               "🧱", RuleMode.interval_months, None, 18),
+        ("detailing",      "Озонирование салона",          "🌿", RuleMode.interval_months, None, 12),
+    ]
+
+
+DEFAULTS = build_defaults()
 
 
 class TemplateOut(BaseModel):
@@ -53,12 +94,32 @@ class TemplateCreate(BaseModel):
 
 
 def ensure_default_templates(db: Session, master: User) -> List[ServiceTemplate]:
-    """Создаёт сценарии по умолчанию для мастера, если их ещё нет."""
+    """Досоздаёт недостающие сценарии из каталога (без дублей по названию)."""
     existing = db.query(ServiceTemplate).filter_by(owner_id=master.id).all()
-    if existing:
-        return existing
+    if not existing:
+        for i, (stype, title, emoji, mode, km, months) in enumerate(DEFAULTS):
+            db.add(
+                ServiceTemplate(
+                    owner_id=master.id,
+                    service_type=ServiceType(stype),
+                    title=title,
+                    emoji=emoji,
+                    mode=mode,
+                    interval_km=km,
+                    interval_months=months,
+                    sort_order=i,
+                )
+            )
+        db.commit()
+        return db.query(ServiceTemplate).filter_by(owner_id=master.id).order_by(ServiceTemplate.sort_order).all()
 
-    for i, (stype, title, emoji, mode, km, months) in enumerate(DEFAULTS):
+    # У мастера уже есть свои сценарии — доводим каталог до полного, не трогая существующие.
+    have = {t.title.lower() for t in existing}
+    next_order = max((t.sort_order for t in existing), default=0) + 1
+    added = False
+    for stype, title, emoji, mode, km, months in DEFAULTS:
+        if title.lower() in have:
+            continue
         db.add(
             ServiceTemplate(
                 owner_id=master.id,
@@ -68,10 +129,13 @@ def ensure_default_templates(db: Session, master: User) -> List[ServiceTemplate]
                 mode=mode,
                 interval_km=km,
                 interval_months=months,
-                sort_order=i,
+                sort_order=next_order,
             )
         )
-    db.commit()
+        next_order += 1
+        added = True
+    if added:
+        db.commit()
     return db.query(ServiceTemplate).filter_by(owner_id=master.id).order_by(ServiceTemplate.sort_order).all()
 
 

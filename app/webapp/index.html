@@ -349,8 +349,13 @@ function initials(name) {
   return ((p[0]?.[0] || '') + (p[1]?.[0] || '')).toUpperCase() || '?';
 }
 const TYPE_LABEL = {
-  oil: 'Замена масла', detailing: 'Детейлинг',
-  anti_corrosion: 'Антикор днища', wash: 'Мойка',
+  oil: 'Масло', filters: 'Фильтры', brakes: 'Тормоза', tires: 'Шины',
+  fluids: 'Жидкости', spark_plugs: 'Свечи', timing: 'ГРМ', battery: 'АКБ',
+  suspension: 'Подвеска', diagnostics: 'Диагностика', inspection: 'ТО',
+  climate: 'Кондиционер', transmission: 'Коробка',
+  detailing: 'Детейлинг', wash: 'Мойка', polish: 'Полировка',
+  ceramic: 'Керамика', interior: 'Химчистка', headlights: 'Фары',
+  anti_corrosion: 'Антикор',
 };
 
 function setHeader(name, sub) {
@@ -833,10 +838,29 @@ async function openClient(id) {
 // ---------- ADD VISIT ----------
 let currentClientId = null;
 
-function openAddVisit(clientId, presetType) {
+function serviceOptions(selected) {
+  // Если шаблоны загружены — берём их каталог, иначе fallback на категории
+  const list = (templates && templates.length)
+    ? templates.filter(t => t.is_active).map(t => ({ value: t.service_type, label: `${t.emoji || '🔧'} ${t.title}` }))
+    : Object.entries(TYPE_LABEL).map(([k, v]) => ({ value: k, label: v }));
+  const seen = new Set();
+  return list.map(o => {
+    const sel = o.value === selected ? 'selected' : '';
+    return `<option value="${o.value}" ${sel}>${esc(o.label)}</option>`;
+  }).join('');
+}
+
+async function ensureTemplates() {
+  if (!templates || !templates.length) {
+    try { templates = await api('/api/templates'); } catch { templates = []; }
+  }
+  return templates;
+}
+
+async function openAddVisit(clientId, presetType) {
   currentClientId = clientId;
-  const types = Object.entries(TYPE_LABEL).map(([k, v]) =>
-    `<option value="${k}" ${presetType === k ? 'selected' : ''}>${v}</option>`).join('');
+  await ensureTemplates();
+  const types = serviceOptions(presetType);
   document.getElementById('sheetTitle').textContent = 'Новый визит';
   document.getElementById('sheetBody').innerHTML = `
     <div class="field"><label>Услуга</label><select id="vType">${types}</select></div>
@@ -893,17 +917,6 @@ async function submitVisit(plannedId) {
 // ---------- ADD CLIENT ----------
 let pickedType = 'oil';
 
-function typeChips() {
-  return Object.entries(TYPE_LABEL).map(([k, v]) =>
-    `<button type="button" class="chip ${k === pickedType ? 'sel' : ''}" onclick="pickType('${k}')">${v}</button>`
-  ).join('');
-}
-function pickType(k) {
-  pickedType = k;
-  document.querySelectorAll('.chip').forEach(c => c.classList.remove('sel'));
-  document.querySelector(`.chip:nth-child(${Object.keys(TYPE_LABEL).indexOf(k) + 1})`)?.classList.add('sel');
-}
-
 function openAddClient() {
   document.getElementById('fab').style.display = 'none';
   const main = document.getElementById('main');
@@ -925,7 +938,7 @@ function openAddClient() {
     </div>
 
     <div class="section-title" style="margin-left:0">Что уже сделали</div>
-    <div class="chips" id="chips">${typeChips()}</div>
+    <div class="field"><select id="fService">${serviceOptions()}</select></div>
 
     <div class="field-row">
       <div class="field"><label>Дата</label><input id="fDate" type="date"></div>
@@ -938,8 +951,11 @@ function openAddClient() {
   `;
   const d = new Date(); const iso = d.toISOString().slice(0, 10);
   document.getElementById('fDate').value = iso;
-  pickedType = 'oil';
   window.scrollTo(0, 0);
+  ensureTemplates().then(() => {
+    const sel = document.getElementById('fService');
+    if (sel) sel.innerHTML = serviceOptions();
+  });
 }
 
 async function submitClient() {
@@ -953,7 +969,7 @@ async function submitClient() {
     car_model: document.getElementById('fModel').value.trim() || null,
     car_year: numOrNull('fYear'),
     mileage: numOrNull('fKm'),
-    service_type: pickedType,
+    service_type: document.getElementById('fService').value,
     done_at: document.getElementById('fDate').value || null,
     price: numOrNull('fPrice'),
     remind: document.getElementById('fRemind').checked,
