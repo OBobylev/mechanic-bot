@@ -68,6 +68,9 @@ class Client(Base):
     owner: Mapped["User"] = relationship(back_populates="clients")
     vehicles: Mapped[List["Vehicle"]] = relationship(back_populates="client", cascade="all, delete-orphan")
     services: Mapped[List["Service"]] = relationship(back_populates="client", cascade="all, delete-orphan")
+    planned_visits: Mapped[List["PlannedVisit"]] = relationship(
+        back_populates="client", cascade="all, delete-orphan", order_by="PlannedVisit.planned_for"
+    )
 
 
 class Vehicle(Base):
@@ -95,6 +98,8 @@ class PlannedVisit(Base):
     planned_for: Mapped[date] = mapped_column(Date)
     slot_note: Mapped[Optional[str]] = mapped_column(String(120), default=None)
     confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    client: Mapped["Client"] = relationship(back_populates="planned_visits")
 
 
 class Service(Base):

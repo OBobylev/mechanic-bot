@@ -42,7 +42,7 @@ def seed() -> None:
             dict(name="Зураб Джигурдашвили", phone="+7 903 222-11-99", tg="@zurab_dzhi",
                  car=("BMW", "X5", 2018, 120400),
                  planned=[(date(2026, 12, 7), "слот 09:00–13:00", False)],
-                 services=[(ServiceType.anti_corrosion, date(2026, 11, 25), 118000, 9000)],
+                 services=[(ServiceType.anti_corrosion, date(2025, 6, 20), 118000, 9000)],
                  rule=(ServiceType.anti_corrosion, RuleMode.interval_months, None, 18)),
             dict(name="Тимур Фазлыев", phone="+7 925 777-33-11", tg="@timur_faz",
                  car=("VW", "Polo", 2020, 52100),
