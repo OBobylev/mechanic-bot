@@ -194,6 +194,36 @@
     display: flex; align-items: center; gap: 10px; font-size: 14px; margin-bottom: 14px;
   }
   .check input { width: 18px; height: 18px; accent-color: var(--accent); }
+
+  /* Tabbar */
+  .tabbar {
+    position: fixed; left: 0; right: 0; bottom: 0; height: 62px;
+    display: flex; border-top: 1px solid var(--border);
+    background: var(--bg); padding-bottom: env(safe-area-inset-bottom, 6px);
+    z-index: 30;
+  }
+  .tab {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 2px; background: none; border: none; cursor: pointer;
+    color: var(--text-3); font-size: 10.5px; font-weight: 600; font-family: inherit;
+  }
+  .tab .ic { font-size: 20px; line-height: 1; }
+  .tab.active { color: var(--accent); }
+
+  /* Settings */
+  .group { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; margin-bottom: 16px; }
+  .s-item { display: flex; align-items: center; gap: 12px; padding: 14px; font-size: 15px; }
+  .s-item + .s-item { border-top: 1px solid var(--border); }
+  .s-item .si-ic { width: 34px; height: 34px; border-radius: 10px; background: var(--card-2); display: flex; align-items: center; justify-content: center; font-size: 17px; flex-shrink: 0; }
+  .s-item .si-m { flex: 1; }
+  .s-item .si-m small { display: block; font-size: 12.5px; color: var(--text-2); margin-top: 1px; }
+  .toggle { width: 44px; height: 26px; border-radius: 999px; background: var(--border); position: relative; transition: background .2s; flex-shrink: 0; }
+  .toggle.on { background: var(--green); }
+  .toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .2s; }
+  .toggle.on::after { transform: translateX(18px); }
+  main { padding-bottom: 84px; }
+  .search { display: flex; align-items: center; gap: 8px; background: var(--card-2); border-radius: 12px; padding: 9px 12px; margin-bottom: 12px; }
+  .search input { border: none; background: none; outline: none; color: var(--text); font-size: 15px; width: 100%; font-family: inherit; }
 </style>
 </head>
 <body>
@@ -212,6 +242,12 @@
 
 <div class="toast" id="toast"></div>
 <button class="fab" id="fab" onclick="openAddClient()">+</button>
+
+<nav class="tabbar" id="tabbar">
+  <button class="tab active" data-tab="home" onclick="gotoTab('home')"><span class="ic">🏠</span>Главная</button>
+  <button class="tab" data-tab="clients" onclick="gotoTab('clients')"><span class="ic">👥</span>Клиенты</button>
+  <button class="tab" data-tab="settings" onclick="gotoTab('settings')"><span class="ic">⚙️</span>Настройки</button>
+</nav>
 
 <script>
 const tg = window.Telegram?.WebApp;
@@ -260,6 +296,7 @@ function setHeader(name, sub) {
 
 // ---------- HOME ----------
 async function renderHome() {
+  setActiveTab('home');
   const main = document.getElementById('main');
   document.getElementById('fab').style.display = 'flex';
   main.innerHTML = '<div class="loading"><div class="spinner"></div>Загружаю данные…</div>';
@@ -322,8 +359,130 @@ function reminderRow(r) {
 }
 function esc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 
+// ---------- TABS ----------
+function setActiveTab(tab) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
+}
+function gotoTab(tab) {
+  if (tab === 'home') return renderHome();
+  if (tab === 'clients') return renderClients();
+  if (tab === 'settings') return renderSettings();
+}
+
+// ---------- CLIENTS LIST ----------
+let allClients = [];
+
+async function renderClients() {
+  setActiveTab('clients');
+  const main = document.getElementById('main');
+  document.getElementById('fab').style.display = 'flex';
+  main.innerHTML = '<div class="loading"><div class="spinner"></div>Загружаю клиентов…</div>';
+  try {
+    const [me, list] = await Promise.all([api('/api/me'), api('/api/clients/mine')]);
+    setHeader(me.name, me.tg_username ? '@' + me.tg_username : 'мастер');
+    allClients = list;
+    drawClients(allClients, me.clients_count);
+  } catch (e) {
+    main.innerHTML = `<div class="empty"><div class="ico">⚠️</div><p>Не удалось загрузить<br><small>${e.message}</small></p></div>`;
+  }
+}
+
+function drawClients(list, total) {
+  const main = document.getElementById('main');
+  if (!list.length) {
+    main.innerHTML = `<h2>Клиенты <span class="muted">· 0</span></h2>
+      <div class="empty"><div class="ico">👥</div><p>Клиентов пока нет.<br>Добавьте первого кнопкой «＋».</p></div>`;
+    return;
+  }
+  main.innerHTML = `
+    <h2>Клиенты <span class="muted">· ${total}</span></h2>
+    <div class="search"><span style="color:var(--text-3)">🔍</span>
+      <input id="q" placeholder="Поиск по имени или авто" oninput="filterClients(this.value)">
+    </div>
+    <div class="card" id="clientsCard">${list.map(clientRow).join('')}</div>`;
+}
+
+function clientRow(c) {
+  return `<div class="row" onclick="openClient(${c.id})">
+    <div class="ava" style="background:${colorFor(c.id)}">${initials(c.name)}</div>
+    <div class="main"><b>${esc(c.name)}</b><span>${esc(c.phone || (c.tg_username || 'клиент'))}</span></div>
+    <span class="chev">›</span>
+  </div>`;
+}
+
+function filterClients(q) {
+  const s = q.trim().toLowerCase();
+  const filtered = !s ? allClients : allClients.filter(c =>
+    (c.name || '').toLowerCase().includes(s) || (c.phone || '').includes(s) || (c.tg_username || '').toLowerCase().includes(s));
+  document.getElementById('clientsCard').innerHTML = filtered.length
+    ? filtered.map(clientRow).join('')
+    : '<div class="empty" style="padding:24px"><p>Никого не нашлось</p></div>';
+}
+
+// ---------- SETTINGS ----------
+async function renderSettings() {
+  setActiveTab('settings');
+  const main = document.getElementById('main');
+  document.getElementById('fab').style.display = 'none';
+  main.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+  try {
+    const me = await api('/api/me');
+    setHeader(me.name, me.tg_username ? '@' + me.tg_username : 'мастер');
+    main.innerHTML = `
+      <h2>Настройки</h2>
+
+      <div class="section-title" style="margin-left:0">Напоминания</div>
+      <div class="group">
+        <div class="s-item" onclick="toggleSw(this)">
+          <div class="si-ic">🔔</div>
+          <div class="si-m">Утренний дайджест<small>«Созрели N клиентов» в 9:00</small></div>
+          <div class="toggle on"></div>
+        </div>
+        <div class="s-item" onclick="toast('Тихие часы — скоро')">
+          <div class="si-ic">🌙</div>
+          <div class="si-m">Тихие часы<small>Не беспокоить с 21:00 до 8:00</small></div>
+          <div class="toggle on"></div>
+        </div>
+      </div>
+
+      <div class="section-title" style="margin-left:0">Правила по умолчанию</div>
+      <div class="group">
+        <div class="s-item"><div class="si-ic">🛢️</div><div class="si-m">Замена масла<small>10 000 км или 10 мес, что раньше</small></div></div>
+        <div class="s-item"><div class="si-ic">✨</div><div class="si-m">Детейлинг<small>Сезонно: март и сентябрь</small></div></div>
+        <div class="s-item"><div class="si-ic">🛡️</div><div class="si-m">Антикор / днище<small>Раз в 18 мес, перед зимой</small></div></div>
+        <div class="s-item"><div class="si-ic">🧽</div><div class="si-m">Мойка<small>Раз в 3 мес</small></div></div>
+      </div>
+
+      <div class="section-title" style="margin-left:0">Аккаунт</div>
+      <div class="group">
+        <div class="s-item">
+          <div class="si-ic">👤</div>
+          <div class="si-m">${esc(me.name)}<small>${me.tg_username ? '@' + esc(me.tg_username) : 'через Telegram'}</small></div>
+        </div>
+        <div class="s-item">
+          <div class="si-ic">📊</div>
+          <div class="si-m">Клиентов в базе<small>${me.clients_count} · созрели ${me.due_count}</small></div>
+        </div>
+        <div class="s-item" onclick="toast('Подписка: пилот — бесплатно')">
+          <div class="si-ic">💳</div>
+          <div class="si-m">Подписка<small>Пилот — бесплатно</small></div>
+        </div>
+      </div>`;
+  } catch (e) {
+    main.innerHTML = `<div class="empty"><div class="ico">⚠️</div><p>Не удалось загрузить<br><small>${e.message}</small></p></div>`;
+  }
+}
+
+function toggleSw(item) {
+  const t = item.querySelector('.toggle');
+  if (!t) return;
+  t.classList.toggle('on');
+  toast(t.classList.contains('on') ? 'Включено' : 'Выключено');
+}
+
 // ---------- CLIENT ----------
 async function openClient(id) {
+  setActiveTab('clients');
   const main = document.getElementById('main');
   document.getElementById('fab').style.display = 'none';
   main.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
@@ -336,7 +495,7 @@ async function openClient(id) {
     const nameHint = TYPE_LABEL[services[0]?.service_type] || 'визит';
 
     let html = `
-      <button class="back" onclick="renderHome()">‹ Назад</button>
+      <button class="back" onclick="renderClients()">‹ Назад</button>
       <div class="hero">
         <div class="big" style="background:${colorFor(c.id)}">${initials(c.name)}</div>
         <h3>${esc(c.name)}</h3>
