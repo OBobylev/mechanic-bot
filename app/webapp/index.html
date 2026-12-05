@@ -179,13 +179,16 @@
   .field { margin-bottom: 12px; }
   .field label { display: block; font-size: 12.5px; color: var(--text-2); margin-bottom: 5px; font-weight: 500; }
   .field input, .field select {
-    width: 100%; padding: 11px 12px; border-radius: 11px;
+    width: 100%; min-width: 0; max-width: 100%;
+    padding: 11px 12px; border-radius: 11px;
     border: 1px solid var(--border); background: var(--card-2);
     color: var(--text); font-size: 15px; font-family: inherit; outline: none;
+    -webkit-appearance: none; appearance: none;
   }
+  .field input[type="date"] { min-width: 0; letter-spacing: -.2px; display: block; }
   .field input:focus, .field select:focus { border-color: var(--accent); }
   .field-row { display: flex; gap: 10px; }
-  .field-row .field { flex: 1; }
+  .field-row .field { flex: 1; min-width: 0; }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
   .chip {
     padding: 9px 14px; border-radius: 999px; font-size: 13.5px; font-weight: 600;
@@ -866,9 +869,9 @@ async function openAddVisit(clientId, presetType) {
     <div class="field"><label>Услуга</label><select id="vType">${types}</select></div>
     <div class="field-row">
       <div class="field"><label>Дата</label><input id="vDate" type="date"></div>
-      <div class="field"><label>Пробег, км</label><input id="vKm" inputmode="numeric" placeholder="необязательно"></div>
+      <div class="field"><label>Пробег, км</label><input id="vKm" inputmode="numeric" placeholder="опционально"></div>
     </div>
-    <div class="field"><label>Стоимость, ₽</label><input id="vPrice" inputmode="numeric" placeholder="необязательно"></div>
+    <div class="field"><label>Стоимость, ₽</label><input id="vPrice" inputmode="numeric" placeholder="опционально"></div>
     <p class="form-note">Дата в будущем — добавится как напоминание/план. Прошлая — как состоявшийся визит.</p>
     <button class="btn primary" onclick="submitVisit(null)">Сохранить</button>
   `;
@@ -883,9 +886,9 @@ function plannedDone(visitId, clientId, serviceType) {
     <div class="field"><label>Услуга</label><select id="vType"><option value="${serviceType}" selected>${TYPE_LABEL[serviceType] || 'Работа'}</option></select></div>
     <div class="field-row">
       <div class="field"><label>Дата</label><input id="vDate" type="date"></div>
-      <div class="field"><label>Пробег, км</label><input id="vKm" inputmode="numeric" placeholder="необязательно"></div>
+      <div class="field"><label>Пробег, км</label><input id="vKm" inputmode="numeric" placeholder="опционально"></div>
     </div>
-    <div class="field"><label>Стоимость, ₽</label><input id="vPrice" inputmode="numeric" placeholder="необязательно"></div>
+    <div class="field"><label>Стоимость, ₽</label><input id="vPrice" inputmode="numeric" placeholder="опционально"></div>
     <button class="btn primary" onclick="submitVisit(${visitId})">Молодец, визит был</button>
   `;
   document.getElementById('vDate').value = new Date().toISOString().slice(0, 10);
@@ -942,7 +945,7 @@ function openAddClient() {
 
     <div class="field-row">
       <div class="field"><label>Дата</label><input id="fDate" type="date"></div>
-      <div class="field"><label>Стоимость, ₽</label><input id="fPrice" inputmode="numeric" placeholder="необязательно"></div>
+      <div class="field"><label>Стоимость, ₽</label><input id="fPrice" inputmode="numeric" placeholder="опционально"></div>
     </div>
 
     <label class="check"><input type="checkbox" id="fRemind" checked> Напомнить, когда придёт время</label>
