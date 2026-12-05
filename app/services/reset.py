@@ -37,9 +37,24 @@ def delete_clients(db: Session, master: User, only_demo: bool = False) -> dict:
     # Визиты и планы привязаны к клиенту — удаляем; правила и шаблоны услуг оставляем.
     stats["services"] = db.query(Service).filter(Service.client_id.in_(ids)).delete(synchronize_session=False)
     stats["planned"] = db.query(PlannedVisit).filter(PlannedVisit.client_id.in_(ids)).delete(synchronize_session=False)
+
+    # Правила сохраняем, но снимаем FK-ссылки на удаляемые авто/клиентов,
+    # иначе Postgres не даст удалить vehicles/clients (rules.*_fkey).
+    vehicle_ids = [
+        v.id for v in db.query(Vehicle.id).filter(Vehicle.client_id.in_(ids)).all()
+    ]
+    if vehicle_ids:
+        db.query(Rule).filter(Rule.vehicle_id.in_(vehicle_ids)).update(
+            {Rule.vehicle_id: None}, synchronize_session=False
+        )
+    db.query(Rule).filter(Rule.client_id.in_(ids)).update(
+        {Rule.client_id: None}, synchronize_session=False
+    )
+    db.flush()
+
     stats["vehicles"] = db.query(Vehicle).filter(Vehicle.client_id.in_(ids)).delete(synchronize_session=False)
     stats["messages"] = db.query(MessageLog).filter(MessageLog.client_id.in_(ids)).delete(synchronize_session=False)
-    stats["rules_kept"] = db.query(Rule).filter(Rule.client_id.in_(ids)).count()
+    stats["rules_kept"] = db.query(Rule).filter(Rule.client_id.is_(None)).count()
     db.query(Client).filter(Client.id.in_(ids)).delete(synchronize_session=False)
     db.commit()
     return stats

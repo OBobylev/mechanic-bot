@@ -161,13 +161,17 @@ class Service(Base):
 
 
 class Rule(Base):
-    """Правило повторения для клиента+авто+работы."""
+    """Правило повторения для клиента+авто+работы.
+
+    client_id/vehicle_id могут быть NULL: правило переживает удаление клиента
+    (услуги и правила не чистим при /reset).
+    """
 
     __tablename__ = "rules"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    client_id: Mapped[int] = mapped_column(ForeignKey("clients.id"), index=True)
-    vehicle_id: Mapped[Optional[int]] = mapped_column(ForeignKey("vehicles.id"), default=None)
+    client_id: Mapped[Optional[int]] = mapped_column(ForeignKey("clients.id"), index=True, default=None)
+    vehicle_id: Mapped[Optional[int]] = mapped_column(ForeignKey("vehicles.id", ondelete="SET NULL"), default=None, index=True)
     service_type: Mapped[ServiceType] = mapped_column(Enum(ServiceType, native_enum=False, length=32))
     mode: Mapped[RuleMode] = mapped_column(Enum(RuleMode, native_enum=False, length=16), default=RuleMode.both)
     interval_km: Mapped[Optional[int]] = mapped_column(Integer, default=None)

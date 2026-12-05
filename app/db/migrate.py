@@ -75,6 +75,15 @@ def run() -> None:
             conn.execute(text(f'ALTER TABLE "{table}" ADD COLUMN "{column}" {ddl_type}'))
             print(f"add column: {table}.{column}")
 
+    # 3) Postgres: rules.client_id должен быть NULLable (правила переживают удаление клиента)
+    if engine.dialect.name == "postgresql":
+        with engine.begin() as conn:
+            try:
+                conn.execute(text('ALTER TABLE "rules" ALTER COLUMN "client_id" DROP NOT NULL'))
+                print("rules.client_id -> nullable")
+            except Exception as exc:  # noqa: BLE001
+                print(f"skip rules.client_id: {exc}")
+
 
 if __name__ == "__main__":
     run()
