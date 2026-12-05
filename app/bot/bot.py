@@ -143,8 +143,8 @@ async def on_reset(message: Message) -> None:
     ]])
     await message.answer(
         f"⚠️ Удалить <b>всю базу</b>?\n\n"
-        f"Клиентов: <b>{count}</b> — вместе с автомобилями, визитами, "
-        f"напоминаниями и правилами.\n\nЭто необратимо.",
+        f"Клиентов: <b>{count}</b> — вместе с автомобилями, визитами и планами.\n"
+        f"Услуги и правила напоминаний сохранятся.\n\nЭто необратимо.",
         reply_markup=kb,
     )
 
@@ -172,7 +172,7 @@ async def on_reset_confirm(callback: CallbackQuery) -> None:
 
     await callback.message.edit_text(
         f"Готово 🧹 База очищена. Удалено клиентов: <b>{stats['clients']}</b>, "
-        f"визитов: {stats['services']}, напоминаний: {stats['planned']}.\n"
+        f"визитов: {stats['services']}, планов: {stats['planned']}. Услуги сохранены.\n"
         "Можно начинать заново.",
         reply_markup=build_webapp_keyboard(),
     )
