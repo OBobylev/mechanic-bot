@@ -265,8 +265,18 @@ async function api(path, opts = {}) {
     },
   });
   if (!res.ok) {
-    const text = await res.text();
-    throw new Error(res.status + ': ' + text.slice(0, 200));
+    let msg = 'Ошибка ' + res.status;
+    if (res.status === 401) msg = 'Сессия устарела — закройте и откройте приложение снова.';
+    else if (res.status === 404) msg = 'Сервер ещё обновляется, попробуйте через минуту.';
+    else {
+      try {
+        const data = await res.json();
+        if (typeof data.detail === 'string') msg = data.detail;
+      } catch { /* не JSON */ }
+    }
+    const err = new Error(msg);
+    err.status = res.status;
+    throw err;
   }
   return res.status === 204 ? null : res.json();
 }
@@ -333,7 +343,7 @@ async function renderHome() {
     }
     main.innerHTML = html;
   } catch (e) {
-    main.innerHTML = `<div class="empty"><div class="ico">⚠️</div><p>Не удалось загрузить.<br><small>${e.message}</small></p></div>`;
+    main.innerHTML = `<div class="empty"><div class="ico">⚠️</div><p>Не удалось загрузить.<br><small>${esc(e.message)}</small></p><button class="btn secondary" style="margin-top:14px;max-width:220px;margin-left:auto;margin-right:auto" onclick="renderHome()">Повторить</button></div>`;
   }
 }
 
@@ -363,6 +373,10 @@ function esc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','
 function setActiveTab(tab) {
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
 }
+function currentTab() {
+  const active = document.querySelector('.tab.active');
+  return active ? active.dataset.tab : 'home';
+}
 function gotoTab(tab) {
   if (tab === 'home') return renderHome();
   if (tab === 'clients') return renderClients();
@@ -383,7 +397,7 @@ async function renderClients() {
     allClients = list;
     drawClients(allClients, me.clients_count);
   } catch (e) {
-    main.innerHTML = `<div class="empty"><div class="ico">⚠️</div><p>Не удалось загрузить<br><small>${e.message}</small></p></div>`;
+    main.innerHTML = `<div class="empty"><div class="ico">⚠️</div><p>Не удалось загрузить<br><small>${esc(e.message)}</small></p><button class="btn secondary" style="margin-top:14px;max-width:220px;margin-left:auto;margin-right:auto" onclick="gotoTab(currentTab())">Повторить</button></div>`;
   }
 }
 
@@ -469,7 +483,7 @@ async function renderSettings() {
         </div>
       </div>`;
   } catch (e) {
-    main.innerHTML = `<div class="empty"><div class="ico">⚠️</div><p>Не удалось загрузить<br><small>${e.message}</small></p></div>`;
+    main.innerHTML = `<div class="empty"><div class="ico">⚠️</div><p>Не удалось загрузить<br><small>${esc(e.message)}</small></p><button class="btn secondary" style="margin-top:14px;max-width:220px;margin-left:auto;margin-right:auto" onclick="gotoTab(currentTab())">Повторить</button></div>`;
   }
 }
 
