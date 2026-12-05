@@ -9,6 +9,7 @@ from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.filters import Command, CommandStart
 from aiogram.types import (
+    CallbackQuery,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     MenuButtonWebApp,
@@ -94,22 +95,85 @@ async def on_clear_demo(message: Message) -> None:
         return
 
     from app.db.session import SessionLocal
-    from app.db.models import Client, User
+    from app.db.models import User
+    from app.services.reset import delete_clients
 
     with SessionLocal() as db:
         master = db.query(User).filter_by(tg_user_id=user.id).first()
         if master is None:
             await message.answer("Сначала нажмите /start.")
             return
-        demo = db.query(Client).filter_by(owner_id=master.id, is_demo=True).all()
-        count = len(demo)
-        for c in demo:
-            db.delete(c)  # каскадно удаляет авто, визиты, планы, правила
-        db.commit()
+        stats = delete_clients(db, master, only_demo=True)
 
     await message.answer(
-        f"Готово 🧹 Удалено демо-клиентов: <b>{count}</b>.\n"
+        f"Готово 🧹 Удалено демо-клиентов: <b>{stats['clients']}</b>.\n"
         "Ваши собственные клиенты не затронуты.",
+        reply_markup=build_webapp_keyboard(),
+    )
+
+
+@router.message(Command("reset"))
+async def on_reset(message: Message) -> None:
+    """Полный сброс базы мастера (клиенты, визиты, напоминания). С подтверждением."""
+    user = message.from_user
+    if user is None:
+        return
+    if user.id not in settings.admins:
+        await message.answer("Команда недоступна.")
+        return
+
+    from app.db.session import SessionLocal
+    from app.db.models import User
+    from app.services.reset import count_clients
+
+    with SessionLocal() as db:
+        master = db.query(User).filter_by(tg_user_id=user.id).first()
+        if master is None:
+            await message.answer("Сначала нажмите /start.")
+            return
+        count = count_clients(db, master)
+
+    if count == 0:
+        await message.answer("База уже пустая — удалять нечего.")
+        return
+
+    kb = InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="Да, удалить всё", callback_data="reset:yes"),
+        InlineKeyboardButton(text="Отмена", callback_data="reset:no"),
+    ]])
+    await message.answer(
+        f"⚠️ Удалить <b>всю базу</b>?\n\n"
+        f"Клиентов: <b>{count}</b> — вместе с автомобилями, визитами, "
+        f"напоминаниями и правилами.\n\nЭто необратимо.",
+        reply_markup=kb,
+    )
+
+
+@router.callback_query(F.data.startswith("reset:"))
+async def on_reset_confirm(callback: CallbackQuery) -> None:
+    user = callback.from_user
+    action = callback.data.split(":", 1)[1]
+    await callback.answer()
+
+    if action != "yes":
+        await callback.message.edit_text("Отменено — база не тронута.")
+        return
+
+    from app.db.session import SessionLocal
+    from app.db.models import User
+    from app.services.reset import delete_clients
+
+    with SessionLocal() as db:
+        master = db.query(User).filter_by(tg_user_id=user.id).first()
+        if master is None:
+            await callback.message.edit_text("Мастер не найден.")
+            return
+        stats = delete_clients(db, master, only_demo=False)
+
+    await callback.message.edit_text(
+        f"Готово 🧹 База очищена. Удалено клиентов: <b>{stats['clients']}</b>, "
+        f"визитов: {stats['services']}, напоминаний: {stats['planned']}.\n"
+        "Можно начинать заново.",
         reply_markup=build_webapp_keyboard(),
     )
 
