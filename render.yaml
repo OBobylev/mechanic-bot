@@ -26,6 +26,8 @@ services:
         sync: false
       - key: TMA_URL
         sync: false
+      - key: ADMIN_TG_IDS
+        sync: false
 
 databases:
   - name: mechanic-db

@@ -6,7 +6,7 @@ from typing import AsyncIterator
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
-from aiogram.filters import CommandStart
+from aiogram.filters import Command, CommandStart
 from aiogram.types import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
@@ -48,6 +48,36 @@ async def on_start(message: Message) -> None:
         "Здравствуйте! Это ваш помощник по клиентам.\n\n"
         "Ведите базу в приложении — а я утром напомню, кому пора на визит: "
         "замена масла, детейлинг, антикор.",
+        reply_markup=build_webapp_keyboard(),
+    )
+
+
+@router.message(Command("seed"))
+async def on_seed(message: Message) -> None:
+    """Заливает демо-клиентов администратору. Доступ: ADMIN_TG_IDS."""
+    user = message.from_user
+    if user is None:
+        return
+    if user.id not in settings.admins:
+        await message.answer("Команда недоступна.")
+        return
+
+    from app.db.session import SessionLocal
+    from app.db.models import User
+    from scripts.seed import seed_for_master
+
+    with SessionLocal() as db:
+        master = db.query(User).filter_by(tg_user_id=user.id).first()
+        if master is None:
+            master = User(tg_user_id=user.id, name=user.full_name, tg_username=user.username)
+            db.add(master)
+            db.commit()
+            db.refresh(master)
+        added = seed_for_master(db, master)
+
+    await message.answer(
+        f"Готово ✅ Добавлено клиентов: <b>{added}</b>.\n"
+        "Откройте приложение — данные уже там.",
         reply_markup=build_webapp_keyboard(),
     )
 

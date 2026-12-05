@@ -24,6 +24,13 @@ class Settings(BaseSettings):
     # TMA
     tma_url: str = "http://localhost:8000/webapp/"
 
+    # Кому разрешена команда /seed (tg_user_id через запятую)
+    admin_tg_ids: str = ""
+
+    @property
+    def admins(self) -> set:
+        return {int(x) for x in self.admin_tg_ids.replace(" ", "").split(",") if x}
+
     @property
     def is_prod(self) -> bool:
         return self.app_env == "prod"
