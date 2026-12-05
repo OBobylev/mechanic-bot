@@ -1,4 +1,5 @@
 """Telegram-бот: вебхук, /start, кнопка Mini App."""
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
@@ -102,31 +103,42 @@ def build_dispatcher() -> Dispatcher:
 
 @asynccontextmanager
 async def bot_webhook_lifespan() -> AsyncIterator[None]:
-    """Регистрирует вебхук в Telegram при старте и снимает при остановке."""
+    """Регистрирует вебхук в Telegram в фоне — не блокирует старт приложения."""
     if settings.bot_token.startswith("123456:"):
         log.warning("BOT_TOKEN не задан — бот выключен")
         yield
         return
 
-    bot = build_bot()
-    base = settings.public_base_url.rstrip("/")
-    webhook_url = f"{base}/webhook/{settings.webhook_secret}"
+    async def _register() -> None:
+        bot = build_bot()
+        base = settings.public_base_url.rstrip("/")
+        webhook_url = f"{base}/webhook/{settings.webhook_secret}"
+        for attempt in range(1, 4):
+            try:
+                await bot.set_webhook(
+                    webhook_url,
+                    drop_pending_updates=True,
+                    secret_token=settings.webhook_secret,
+                )
+                try:
+                    await bot.set_chat_menu_button(
+                        menu_button=MenuButtonWebApp(
+                            text="Приложение", web_app=WebAppInfo(url=settings.tma_url)
+                        )
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    log.warning("Не удалось установить menu button: %s", exc)
+                log.info("Вебхук установлен: %s", webhook_url)
+                return
+            except Exception as exc:  # noqa: BLE001 — сеть/Telegram
+                log.warning("Попытка %s регистрации вебхука не удалась: %s", attempt, exc)
+                await asyncio.sleep(3 * attempt)
+            finally:
+                await bot.session.close()
+        log.error("Не удалось зарегистрировать вебхук после 3 попыток")
 
-    await bot.set_webhook(
-        webhook_url,
-        drop_pending_updates=True,
-        secret_token=settings.webhook_secret,
-    )
-    # Кнопка Mini App в меню чата слева от поля ввода
-    try:
-        await bot.set_chat_menu_button(
-            menu_button=MenuButtonWebApp(text="Приложение", web_app=WebAppInfo(url=settings.tma_url))
-        )
-    except Exception as exc:  # noqa: BLE001 — меню не критично
-        log.warning("Не удалось установить menu button: %s", exc)
-
-    log.info("Вебхук установлен: %s", webhook_url)
+    task = asyncio.create_task(_register())
     try:
         yield
     finally:
-        await bot.session.close()
+        task.cancel()
