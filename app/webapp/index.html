@@ -132,6 +132,11 @@
   .plan .tag { font-size: 10px; font-weight: 700; text-transform: uppercase; padding: 3px 7px; border-radius: 6px; height: fit-content; }
   .plan .tag { background: var(--green); color: #fff; }
   .plan.tent .tag { background: var(--amber); color: #3a2c00; }
+  .done-btn {
+    margin: -2px 0 12px; padding: 9px; font-size: 13.5px; border-radius: 10px;
+    background: var(--green-soft); color: var(--green); border: 1px solid rgba(46,182,125,.4);
+  }
+  .plan.tent + .done-btn { background: var(--amber-soft); color: var(--amber); border-color: rgba(224,168,0,.45); }
   .composer {
     background: var(--accent); color: #fff; padding: 11px 14px;
     border-radius: 16px 16px 16px 4px; font-size: 14.5px; line-height: 1.4;
@@ -679,7 +684,8 @@ async function openClient(id) {
           <div class="pt">${TYPE_LABEL[p.service_type] || 'Работа'}</div>
           <div class="pm">${esc(p.slot_note || '')}</div></div>
           <span class="tag">${tent ? 'ожидает' : 'записан'}</span>
-        </div>`;
+        </div>
+        <button class="btn done-btn" onclick="plannedDone(${p.id}, ${c.id}, '${p.service_type}')">✓ Визит был</button>`;
       }).join('');
       html += '</div>';
     }
@@ -695,10 +701,70 @@ async function openClient(id) {
       html += `<div class="empty" style="padding:24px;"><p>Визитов пока нет</p></div>`;
     }
 
+    html += `<button class="btn primary" style="margin-top:16px" onclick="openAddVisit(${c.id})">＋ Добавить визит</button>`;
+
     main.innerHTML = html;
     window.scrollTo(0, 0);
   } catch (e) {
     main.innerHTML = `<div class="empty"><div class="ico">⚠️</div><p>Не удалось открыть клиента<br><small>${e.message}</small></p></div>`;
+  }
+}
+
+// ---------- ADD VISIT ----------
+let currentClientId = null;
+
+function openAddVisit(clientId, presetType) {
+  currentClientId = clientId;
+  const types = Object.entries(TYPE_LABEL).map(([k, v]) =>
+    `<option value="${k}" ${presetType === k ? 'selected' : ''}>${v}</option>`).join('');
+  document.getElementById('sheetTitle').textContent = 'Визит состоялся';
+  document.getElementById('sheetBody').innerHTML = `
+    <div class="field"><label>Услуга</label><select id="vType">${types}</select></div>
+    <div class="field-row">
+      <div class="field"><label>Дата</label><input id="vDate" type="date"></div>
+      <div class="field"><label>Пробег, км</label><input id="vKm" inputmode="numeric" placeholder="необязательно"></div>
+    </div>
+    <div class="field"><label>Стоимость, ₽</label><input id="vPrice" inputmode="numeric" placeholder="необязательно"></div>
+    <button class="btn primary" onclick="submitVisit(null)">Сохранить визит</button>
+  `;
+  document.getElementById('vDate').value = new Date().toISOString().slice(0, 10);
+  document.getElementById('backdrop').classList.add('open');
+}
+
+function plannedDone(visitId, clientId, serviceType) {
+  currentClientId = clientId;
+  document.getElementById('sheetTitle').textContent = 'Визит состоялся';
+  document.getElementById('sheetBody').innerHTML = `
+    <div class="field"><label>Услуга</label><select id="vType"><option value="${serviceType}" selected>${TYPE_LABEL[serviceType] || 'Работа'}</option></select></div>
+    <div class="field-row">
+      <div class="field"><label>Дата</label><input id="vDate" type="date"></div>
+      <div class="field"><label>Пробег, км</label><input id="vKm" inputmode="numeric" placeholder="необязательно"></div>
+    </div>
+    <div class="field"><label>Стоимость, ₽</label><input id="vPrice" inputmode="numeric" placeholder="необязательно"></div>
+    <button class="btn primary" onclick="submitVisit(${visitId})">Молодец, визит был</button>
+  `;
+  document.getElementById('vDate').value = new Date().toISOString().slice(0, 10);
+  document.getElementById('backdrop').classList.add('open');
+}
+
+async function submitVisit(plannedId) {
+  const payload = {
+    service_type: document.getElementById('vType').value,
+    done_at: document.getElementById('vDate').value || null,
+    mileage: parseInt(document.getElementById('vKm').value.replace(/\s/g, '')) || null,
+    price: parseInt(document.getElementById('vPrice').value.replace(/\s/g, '')) || null,
+    remind: true,
+  };
+  try {
+    const url = plannedId
+      ? '/api/planned/' + plannedId + '/done'
+      : '/api/clients/' + currentClientId + '/visits';
+    const res = await api(url, { method: 'POST', body: JSON.stringify(payload) });
+    closeSheet();
+    toast(res.next_due ? 'Записано. Напомню примерно ' + humanDate(res.next_due) : 'Визит сохранён');
+    openClient(currentClientId);
+  } catch (e) {
+    toast('Ошибка: ' + e.message);
   }
 }
 

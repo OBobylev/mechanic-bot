@@ -124,6 +124,103 @@ def create_client(
     return {"id": client.id, "name": client.name, "next_due": next_due}
 
 
+def _upsert_rule(db: Session, client: Client, vehicle: Optional[Vehicle], stype: ServiceType) -> Optional[date]:
+    """Создаёт/обновляет правило и возвращает дату следующего напоминания."""
+    from app.services.rules import next_due_date
+
+    mode, km, months = DEFAULT_RULES[stype]
+    rule = db.query(Rule).filter_by(client_id=client.id, service_type=stype).first()
+    if rule is None:
+        rule = Rule(client_id=client.id, vehicle_id=vehicle.id if vehicle else None,
+                    service_type=stype)
+        db.add(rule)
+    rule.mode, rule.interval_km, rule.interval_months = mode, km, months
+    last = (
+        db.query(Service).filter_by(client_id=client.id, service_type=stype)
+        .order_by(Service.done_at.desc()).first()
+    )
+    db.commit()
+    due = next_due_date(rule, last, date.today())
+    return due
+
+
+class NewVisit(BaseModel):
+    service_type: ServiceType
+    done_at: Optional[date] = None
+    mileage: Optional[int] = None
+    price: Optional[int] = None
+    notes: Optional[str] = None
+    remind: bool = True
+
+
+@router.post("/clients/{client_id}/visits", status_code=201)
+def add_visit(
+    client_id: int,
+    payload: NewVisit,
+    db: Session = Depends(get_db),
+    master: User = Depends(current_master),
+) -> dict:
+    """Добавить визит клиенту из карточки. Пересчитывает напоминание."""
+    client = db.get(Client, client_id)
+    if not client or client.owner_id != master.id:
+        raise HTTPException(404, "Клиент не найден")
+
+    vehicle = db.query(Vehicle).filter_by(client_id=client.id).first()
+    done_at = payload.done_at or date.today()
+
+    db.add(Service(
+        client_id=client.id,
+        vehicle_id=vehicle.id if vehicle else None,
+        service_type=payload.service_type,
+        done_at=done_at,
+        mileage=payload.mileage,
+        price=payload.price,
+        notes=payload.notes,
+    ))
+    if vehicle and payload.mileage:
+        vehicle.current_mileage = payload.mileage
+    db.commit()
+
+    next_due = _upsert_rule(db, client, vehicle, payload.service_type) if payload.remind else None
+    return {"ok": True, "next_due": next_due.isoformat() if next_due else None}
+
+
+@router.post("/planned/{visit_id}/done", status_code=200)
+def planned_done(
+    visit_id: int,
+    payload: NewVisit,
+    db: Session = Depends(get_db),
+    master: User = Depends(current_master),
+) -> dict:
+    """Пометить планируемый визит состоявшимся: создаёт fact-визит и убирает план."""
+    planned = db.get(PlannedVisit, visit_id)
+    if not planned:
+        raise HTTPException(404, "Визит не найден")
+    client = db.get(Client, planned.client_id)
+    if not client or client.owner_id != master.id:
+        raise HTTPException(404, "Визит не найден")
+
+    vehicle = db.query(Vehicle).filter_by(client_id=client.id).first()
+    done_at = payload.done_at or date.today()
+
+    db.add(Service(
+        client_id=client.id,
+        vehicle_id=vehicle.id if vehicle else None,
+        service_type=planned.service_type,
+        done_at=done_at,
+        mileage=payload.mileage,
+        price=payload.price,
+        notes=payload.notes,
+    ))
+    if vehicle and payload.mileage:
+        vehicle.current_mileage = payload.mileage
+    db.delete(planned)
+    db.commit()
+
+    next_due = _upsert_rule(db, client, vehicle, planned.service_type) if payload.remind else None
+    return {"ok": True, "next_due": next_due.isoformat() if next_due else None}
+
+
 class SeedRequest(BaseModel):
     tg_id: Optional[int] = None
 
