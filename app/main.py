@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api.crm import router as crm_router
 from app.api.tma import router as tma_router
+from app.api.write import router as write_router
 from app.bot.bot import bot_webhook_lifespan, build_bot, build_dispatcher
 from app.core.config import settings
 
@@ -36,6 +37,7 @@ app = FastAPI(
 
 app.include_router(crm_router)
 app.include_router(tma_router)
+app.include_router(write_router)
 
 
 @app.get("/health", tags=["system"])

@@ -158,6 +158,42 @@
     max-width: 88%; text-align: center; z-index: 100;
   }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  /* FAB */
+  .fab {
+    position: fixed; right: 18px; bottom: 22px;
+    width: 56px; height: 56px; border-radius: 18px;
+    background: var(--accent); color: #fff; border: none;
+    font-size: 28px; font-weight: 300; line-height: 1;
+    box-shadow: 0 8px 20px rgba(59,125,216,.4); cursor: pointer;
+    display: flex; align-items: center; justify-content: center; z-index: 20;
+  }
+  .fab:active { transform: scale(.93); }
+
+  /* Form */
+  .field { margin-bottom: 12px; }
+  .field label { display: block; font-size: 12.5px; color: var(--text-2); margin-bottom: 5px; font-weight: 500; }
+  .field input, .field select {
+    width: 100%; padding: 11px 12px; border-radius: 11px;
+    border: 1px solid var(--border); background: var(--card-2);
+    color: var(--text); font-size: 15px; font-family: inherit; outline: none;
+  }
+  .field input:focus, .field select:focus { border-color: var(--accent); }
+  .field-row { display: flex; gap: 10px; }
+  .field-row .field { flex: 1; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .chip {
+    padding: 9px 14px; border-radius: 999px; font-size: 13.5px; font-weight: 600;
+    background: var(--card-2); color: var(--text-2); border: 1.5px solid transparent;
+    cursor: pointer; font-family: inherit;
+  }
+  .chip.sel { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+  .form-title { font-size: 20px; margin: 4px 0 14px; }
+  .form-note { font-size: 12.5px; color: var(--text-2); margin: 6px 0 14px; }
+  .check {
+    display: flex; align-items: center; gap: 10px; font-size: 14px; margin-bottom: 14px;
+  }
+  .check input { width: 18px; height: 18px; accent-color: var(--accent); }
 </style>
 </head>
 <body>
@@ -175,6 +211,7 @@
 </main>
 
 <div class="toast" id="toast"></div>
+<button class="fab" id="fab" onclick="openAddClient()">+</button>
 
 <script>
 const tg = window.Telegram?.WebApp;
@@ -224,6 +261,7 @@ function setHeader(name, sub) {
 // ---------- HOME ----------
 async function renderHome() {
   const main = document.getElementById('main');
+  document.getElementById('fab').style.display = 'flex';
   main.innerHTML = '<div class="loading"><div class="spinner"></div>Загружаю данные…</div>';
   try {
     const [me, home] = await Promise.all([api('/api/me'), api('/api/home')]);
@@ -287,6 +325,7 @@ function esc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','
 // ---------- CLIENT ----------
 async function openClient(id) {
   const main = document.getElementById('main');
+  document.getElementById('fab').style.display = 'none';
   main.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
   try {
     const c = await api('/api/clients/' + id + '/card');
@@ -339,6 +378,95 @@ async function openClient(id) {
   } catch (e) {
     main.innerHTML = `<div class="empty"><div class="ico">⚠️</div><p>Не удалось открыть клиента<br><small>${e.message}</small></p></div>`;
   }
+}
+
+// ---------- ADD CLIENT ----------
+let pickedType = 'oil';
+
+function typeChips() {
+  return Object.entries(TYPE_LABEL).map(([k, v]) =>
+    `<button type="button" class="chip ${k === pickedType ? 'sel' : ''}" onclick="pickType('${k}')">${v}</button>`
+  ).join('');
+}
+function pickType(k) {
+  pickedType = k;
+  document.querySelectorAll('.chip').forEach(c => c.classList.remove('sel'));
+  document.querySelector(`.chip:nth-child(${Object.keys(TYPE_LABEL).indexOf(k) + 1})`)?.classList.add('sel');
+}
+
+function openAddClient() {
+  document.getElementById('fab').style.display = 'none';
+  const main = document.getElementById('main');
+  main.innerHTML = `
+    <button class="back" onclick="renderHome()">‹ Назад</button>
+    <div class="form-title">Новый клиент</div>
+
+    <div class="field"><label>Имя *</label><input id="fName" placeholder="Например, Беслан Джамакоев"></div>
+    <div class="field"><label>Телефон</label><input id="fPhone" inputmode="tel" placeholder="+7 900 000-00-00"></div>
+    <div class="field"><label>Telegram (ник)</label><input id="fTg" placeholder="@username"></div>
+
+    <div class="field-row">
+      <div class="field"><label>Марка</label><input id="fMake" placeholder="Toyota"></div>
+      <div class="field"><label>Модель</label><input id="fModel" placeholder="Camry"></div>
+    </div>
+    <div class="field-row">
+      <div class="field"><label>Год</label><input id="fYear" inputmode="numeric" placeholder="2021"></div>
+      <div class="field"><label>Пробег, км</label><input id="fKm" inputmode="numeric" placeholder="84000"></div>
+    </div>
+
+    <div class="section-title" style="margin-left:0">Что уже сделали</div>
+    <div class="chips" id="chips">${typeChips()}</div>
+
+    <div class="field-row">
+      <div class="field"><label>Дата</label><input id="fDate" type="date"></div>
+      <div class="field"><label>Стоимость, ₽</label><input id="fPrice" inputmode="numeric" placeholder="необязательно"></div>
+    </div>
+
+    <label class="check"><input type="checkbox" id="fRemind" checked> Напомнить, когда придёт время</label>
+
+    <button class="btn primary" onclick="submitClient()">Сохранить клиента</button>
+  `;
+  const d = new Date(); const iso = d.toISOString().slice(0, 10);
+  document.getElementById('fDate').value = iso;
+  pickedType = 'oil';
+  window.scrollTo(0, 0);
+}
+
+async function submitClient() {
+  const name = document.getElementById('fName').value.trim();
+  if (!name) { toast('Укажите имя клиента'); return; }
+  const payload = {
+    name,
+    phone: document.getElementById('fPhone').value.trim() || null,
+    tg_username: document.getElementById('fTg').value.trim() || null,
+    car_make: document.getElementById('fMake').value.trim() || null,
+    car_model: document.getElementById('fModel').value.trim() || null,
+    car_year: numOrNull('fYear'),
+    mileage: numOrNull('fKm'),
+    service_type: pickedType,
+    done_at: document.getElementById('fDate').value || null,
+    price: numOrNull('fPrice'),
+    remind: document.getElementById('fRemind').checked,
+  };
+  try {
+    const res = await api('/api/clients/new', { method: 'POST', body: JSON.stringify(payload) });
+    toast(res.next_due
+      ? `Клиент сохранён. Напомню примерно ${humanDate(res.next_due)}`
+      : 'Клиент сохранён');
+    renderHome();
+  } catch (e) {
+    toast('Ошибка: ' + e.message);
+  }
+}
+
+function numOrNull(id) {
+  const v = document.getElementById(id).value.replace(/\s/g, '');
+  return v ? parseInt(v, 10) : null;
+}
+function humanDate(iso) {
+  try {
+    return new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+  } catch { return iso; }
 }
 
 // ---------- BOOT ----------
