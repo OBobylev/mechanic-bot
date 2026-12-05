@@ -161,7 +161,7 @@
 
   /* FAB */
   .fab {
-    position: fixed; right: 18px; bottom: 22px;
+    position: fixed; right: 18px; bottom: calc(78px + env(safe-area-inset-bottom, 0px));
     width: 56px; height: 56px; border-radius: 18px;
     background: var(--accent); color: #fff; border: none;
     font-size: 28px; font-weight: 300; line-height: 1;
@@ -221,9 +221,24 @@
   .toggle.on { background: var(--green); }
   .toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .2s; }
   .toggle.on::after { transform: translateX(18px); }
-  main { padding-bottom: 84px; }
+  main { padding-bottom: 150px; }
   .search { display: flex; align-items: center; gap: 8px; background: var(--card-2); border-radius: 12px; padding: 9px 12px; margin-bottom: 12px; }
   .search input { border: none; background: none; outline: none; color: var(--text); font-size: 15px; width: 100%; font-family: inherit; }
+
+  /* Bottom sheet */
+  .backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,.45);
+    display: none; align-items: flex-end; z-index: 60;
+  }
+  .backdrop.open { display: flex; }
+  .sheet {
+    width: 100%; background: var(--bg); color: var(--text);
+    border-radius: 20px 20px 0 0; padding: 10px 16px 30px;
+    max-height: 85%; overflow-y: auto;
+    box-shadow: 0 -8px 30px rgba(0,0,0,.25);
+  }
+  .sheet-handle { width: 38px; height: 4px; border-radius: 2px; background: var(--border); margin: 0 auto 14px; }
+  .sheet h3 { margin: 0 0 16px; font-size: 18px; }
 </style>
 </head>
 <body>
@@ -241,6 +256,14 @@
 </main>
 
 <div class="toast" id="toast"></div>
+
+<div class="backdrop" id="backdrop" onclick="if(event.target===this)closeSheet()">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <h3 id="sheetTitle">Услуга</h3>
+    <div id="sheetBody"></div>
+  </div>
+</div>
 <button class="fab" id="fab" onclick="openAddClient()">+</button>
 
 <nav class="tabbar" id="tabbar">
@@ -405,11 +428,13 @@ function drawClients(list, total) {
   const main = document.getElementById('main');
   if (!list.length) {
     main.innerHTML = `<h2>Клиенты <span class="muted">· 0</span></h2>
-      <div class="empty"><div class="ico">👥</div><p>Клиентов пока нет.<br>Добавьте первого кнопкой «＋».</p></div>`;
+      <button class="btn primary" style="margin-bottom:12px" onclick="openAddClient()">＋ Добавить клиента</button>
+      <div class="empty"><div class="ico">👥</div><p>Клиентов пока нет.<br>Добавьте первого кнопкой выше.</p></div>`;
     return;
   }
   main.innerHTML = `
     <h2>Клиенты <span class="muted">· ${total}</span></h2>
+    <button class="btn primary" style="margin-bottom:12px" onclick="openAddClient()">＋ Добавить клиента</button>
     <div class="search"><span style="color:var(--text-3)">🔍</span>
       <input id="q" placeholder="Поиск по имени или авто" oninput="filterClients(this.value)">
     </div>
@@ -459,13 +484,9 @@ async function renderSettings() {
         </div>
       </div>
 
-      <div class="section-title" style="margin-left:0">Правила по умолчанию</div>
-      <div class="group">
-        <div class="s-item"><div class="si-ic">🛢️</div><div class="si-m">Замена масла<small>10 000 км или 10 мес, что раньше</small></div></div>
-        <div class="s-item"><div class="si-ic">✨</div><div class="si-m">Детейлинг<small>Сезонно: март и сентябрь</small></div></div>
-        <div class="s-item"><div class="si-ic">🛡️</div><div class="si-m">Антикор / днище<small>Раз в 18 мес, перед зимой</small></div></div>
-        <div class="s-item"><div class="si-ic">🧽</div><div class="si-m">Мойка<small>Раз в 3 мес</small></div></div>
-      </div>
+      <div class="section-title" style="margin-left:0">Услуги и напоминания</div>
+      <div class="group" id="tplGroup"><div class="s-item"><div class="si-m">Загрузка…</div></div></div>
+      <button class="btn secondary" onclick="openTemplate(null)">＋ Добавить услугу</button>
 
       <div class="section-title" style="margin-left:0">Аккаунт</div>
       <div class="group">
@@ -482,8 +503,136 @@ async function renderSettings() {
           <div class="si-m">Подписка<small>Пилот — бесплатно</small></div>
         </div>
       </div>`;
+    loadTemplates();
   } catch (e) {
     main.innerHTML = `<div class="empty"><div class="ico">⚠️</div><p>Не удалось загрузить<br><small>${esc(e.message)}</small></p><button class="btn secondary" style="margin-top:14px;max-width:220px;margin-left:auto;margin-right:auto" onclick="gotoTab(currentTab())">Повторить</button></div>`;
+  }
+}
+
+// ---------- SERVICE TEMPLATES ----------
+let templates = [];
+
+const MODE_LABEL = {
+  both: 'км или месяцы, что раньше',
+  interval_km: 'по пробегу',
+  interval_months: 'по времени',
+  seasonal: 'сезонно (март / сентябрь)',
+  manual: 'только вручную',
+};
+
+function templateRuleText(t) {
+  const parts = [];
+  if (t.mode === 'both' || t.mode === 'interval_km') {
+    if (t.interval_km) parts.push(`${fmtKm(t.interval_km)} км`);
+  }
+  if (t.mode === 'both' || t.mode === 'interval_months') {
+    if (t.interval_months) parts.push(`${t.interval_months} мес`);
+  }
+  if (t.mode === 'seasonal') parts.push('март и сентябрь');
+  if (t.mode === 'manual') parts.push('вручную');
+  return parts.join(' или ') || MODE_LABEL[t.mode] || '';
+}
+function fmtKm(n) { return n.toLocaleString('ru-RU'); }
+
+async function loadTemplates() {
+  const group = document.getElementById('tplGroup');
+  if (!group) return;
+  try {
+    templates = await api('/api/templates');
+    group.innerHTML = templates.map(t => `
+      <div class="s-item" onclick="openTemplate(${t.id})">
+        <div class="si-ic">${t.emoji || '🔧'}</div>
+        <div class="si-m">${esc(t.title)}<small>${t.is_active ? templateRuleText(t) : 'выключено'}</small></div>
+        <span class="chev">›</span>
+      </div>`).join('');
+  } catch (e) {
+    group.innerHTML = `<div class="s-item"><div class="si-m">Не загрузилось<small>${esc(e.message)}</small></div></div>`;
+  }
+}
+
+function openTemplate(id) {
+  const t = id ? templates.find(x => x.id === id) : null;
+  const isNew = !t;
+  const mode = t?.mode || 'both';
+  const sheet = document.getElementById('sheet');
+  document.getElementById('sheetTitle').textContent = isNew ? 'Новая услуга' : 'Услуга';
+  document.getElementById('sheetBody').innerHTML = `
+    <div class="field-row">
+      <div class="field" style="max-width:84px"><label>Иконка</label><input id="tEmoji" maxlength="4" value="${esc(t?.emoji || '🔧')}"></div>
+      <div class="field"><label>Название</label><input id="tTitle" value="${esc(t?.title || '')}" placeholder="Например, Химчистка салона"></div>
+    </div>
+    ${isNew ? `
+    <div class="field"><label>Базовый тип</label>
+      <select id="tType">
+        <option value="oil">Масло</option>
+        <option value="detailing">Детейлинг</option>
+        <option value="anti_corrosion">Антикор</option>
+        <option value="wash">Мойка</option>
+      </select>
+    </div>` : ''}
+    <div class="field"><label>Когда напоминать</label>
+      <select id="tMode" onchange="syncModeFields()">
+        <option value="both" ${mode==='both'?'selected':''}>По пробегу или времени, что раньше</option>
+        <option value="interval_km" ${mode==='interval_km'?'selected':''}>По пробегу</option>
+        <option value="interval_months" ${mode==='interval_months'?'selected':''}>По времени</option>
+        <option value="seasonal" ${mode==='seasonal'?'selected':''}>Сезонно (март / сентябрь)</option>
+        <option value="manual" ${mode==='manual'?'selected':''}>Только вручную</option>
+      </select>
+    </div>
+    <div class="field-row" id="modeFields">
+      <div class="field" id="kmField"><label>Через, км</label><input id="tKm" inputmode="numeric" value="${t?.interval_km || ''}" placeholder="10000"></div>
+      <div class="field" id="monthsField"><label>Через, мес</label><input id="tMonths" inputmode="numeric" value="${t?.interval_months || ''}" placeholder="10"></div>
+    </div>
+    <button class="btn primary" onclick="saveTemplate(${t ? t.id : 'null'})">Сохранить</button>
+    ${t ? `<button class="btn secondary" style="margin-top:8px" onclick="deleteTemplate(${t.id})">Удалить услугу</button>` : ''}
+  `;
+  document.getElementById('backdrop').classList.add('open');
+  syncModeFields();
+}
+
+function syncModeFields() {
+  const mode = document.getElementById('tMode').value;
+  const showKm = mode === 'both' || mode === 'interval_km';
+  const showMonths = mode === 'both' || mode === 'interval_months';
+  document.getElementById('kmField').style.display = showKm ? 'block' : 'none';
+  document.getElementById('monthsField').style.display = showMonths ? 'block' : 'none';
+  document.getElementById('modeFields').style.display = (showKm || showMonths) ? 'flex' : 'none';
+}
+
+function closeSheet() { document.getElementById('backdrop').classList.remove('open'); }
+
+async function saveTemplate(id) {
+  const body = {
+    title: document.getElementById('tTitle').value.trim(),
+    emoji: document.getElementById('tEmoji').value.trim() || '🔧',
+    mode: document.getElementById('tMode').value,
+    interval_km: parseInt(document.getElementById('tKm')?.value) || null,
+    interval_months: parseInt(document.getElementById('tMonths')?.value) || null,
+  };
+  if (!body.title) { toast('Укажите название'); return; }
+  try {
+    if (id) {
+      await api('/api/templates/' + id, { method: 'PATCH', body: JSON.stringify(body) });
+    } else {
+      body.service_type = document.getElementById('tType').value;
+      await api('/api/templates', { method: 'POST', body: JSON.stringify(body) });
+    }
+    closeSheet();
+    toast('Услуга сохранена');
+    loadTemplates();
+  } catch (e) {
+    toast('Ошибка: ' + e.message);
+  }
+}
+
+async function deleteTemplate(id) {
+  try {
+    await api('/api/templates/' + id, { method: 'DELETE' });
+    closeSheet();
+    toast('Услуга удалена');
+    loadTemplates();
+  } catch (e) {
+    toast('Ошибка: ' + e.message);
   }
 }
 

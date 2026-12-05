@@ -52,6 +52,28 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
 
     clients: Mapped[List["Client"]] = relationship(back_populates="owner", cascade="all, delete-orphan")
+    templates: Mapped[List["ServiceTemplate"]] = relationship(
+        back_populates="owner", cascade="all, delete-orphan"
+    )
+
+
+class ServiceTemplate(Base):
+    """Настраиваемый мастером сценарий услуги (название, иконка, правило повторения)."""
+
+    __tablename__ = "service_templates"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    service_type: Mapped[ServiceType] = mapped_column(Enum(ServiceType))
+    title: Mapped[str] = mapped_column(String(64))
+    emoji: Mapped[str] = mapped_column(String(8), default="🔧")
+    mode: Mapped[RuleMode] = mapped_column(Enum(RuleMode), default=RuleMode.both)
+    interval_km: Mapped[Optional[int]] = mapped_column(Integer, default=None)
+    interval_months: Mapped[Optional[int]] = mapped_column(Integer, default=None)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+
+    owner: Mapped["User"] = relationship(back_populates="templates")
 
 
 class Client(Base):
