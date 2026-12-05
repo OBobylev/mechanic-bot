@@ -64,10 +64,18 @@ DEMO_CLIENTS = [
 
 
 def seed_for_master(db: Session, master: User) -> int:
-    """Заливает демо-клиентов мастеру. Идемпотентно по имени клиента."""
+    """Заливает демо-клиентов мастеру. Идемпотентно по имени клиента.
+
+    Если клиент с таким именем уже есть (например, залит до появления флага),
+    помечаем его как демо, чтобы /cleardemo мог его найти.
+    """
     created = 0
+    demo_names = {item["name"] for item in DEMO_CLIENTS}
     for item in DEMO_CLIENTS:
-        if db.query(Client).filter_by(owner_id=master.id, name=item["name"]).first():
+        existing = db.query(Client).filter_by(owner_id=master.id, name=item["name"]).first()
+        if existing:
+            if not existing.is_demo:
+                existing.is_demo = True
             continue
 
         client = Client(owner_id=master.id, name=item["name"], phone=item["phone"],

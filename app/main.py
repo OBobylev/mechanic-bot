@@ -26,6 +26,15 @@ log = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    # Схема и миграции при старте — работает независимо от startCommand на хостинге
+    try:
+        from app.db import init_db, migrate
+
+        init_db.main()
+        migrate.run()
+    except Exception as exc:  # noqa: BLE001 — не блокируем старт, но логируем
+        log.exception("Миграции при старте не применились: %s", exc)
+
     async with bot_webhook_lifespan():
         yield
 
