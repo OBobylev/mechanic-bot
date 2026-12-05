@@ -2,7 +2,7 @@
 import asyncio
 import logging
 from contextlib import asynccontextmanager
-from typing import AsyncIterator
+from typing import AsyncIterator, Optional
 
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.client.default import DefaultBotProperties
@@ -191,9 +191,24 @@ def build_bot() -> Bot:
 
 
 def build_dispatcher() -> Dispatcher:
-    dp = Dispatcher()
-    dp.include_router(router)
-    return dp
+    """Один общий диспетчер: роутер можно подключить только к одному родителю."""
+    global _dispatcher
+    if _dispatcher is None:
+        _dispatcher = Dispatcher()
+        _dispatcher.include_router(router)
+    return _dispatcher
+
+
+_dispatcher: Optional[Dispatcher] = None
+_bot: Optional[Bot] = None
+
+
+def get_bot() -> Bot:
+    """Единственный экземпляр Bot на процесс (сессию не закрываем между апдейтами)."""
+    global _bot
+    if _bot is None:
+        _bot = build_bot()
+    return _bot
 
 
 @asynccontextmanager

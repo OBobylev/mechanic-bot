@@ -14,7 +14,7 @@ from app.api.tma import router as tma_router
 from app.api.templates import router as templates_router
 from app.api.calendar import router as calendar_router
 from app.api.write import router as write_router
-from app.bot.bot import bot_webhook_lifespan, build_bot, build_dispatcher
+from app.bot.bot import bot_webhook_lifespan
 from app.core.config import settings
 
 logging.basicConfig(
@@ -22,6 +22,7 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
 )
 log = logging.getLogger(__name__)
+
 
 
 @asynccontextmanager
@@ -68,13 +69,18 @@ async def telegram_webhook(secret: str, request: Request) -> dict:
     if tg_secret != settings.webhook_secret:
         raise HTTPException(status_code=403, detail="forbidden")
 
-    bot = build_bot()
+    # Единственные бот и диспетчер на процесс (Router нельзя прикреплять дважды).
+    # Создаются лениво внутри работающего event loop (а не на импорте модуля).
+    from app.bot.bot import get_bot, build_dispatcher
+
+    bot = get_bot()
     dp = build_dispatcher()
+    update = Update.model_validate(await request.json(), context={"bot": bot})
     try:
-        update = Update.model_validate(await request.json(), context={"bot": bot})
         await dp.feed_update(bot, update)
-    finally:
-        await bot.session.close()
+    except Exception as exc:  # noqa: BLE001 — не отдаём Telegram 500 на ошибках хендлеров
+        log.exception("Ошибка обработки update %s: %s", update.update_id, exc)
+    # Всегда 200: иначе Telegram будет повторять апдейт бесконечно.
     return {"ok": True}
 
 
