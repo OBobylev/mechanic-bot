@@ -71,7 +71,7 @@ def seed_for_master(db: Session, master: User) -> int:
             continue
 
         client = Client(owner_id=master.id, name=item["name"], phone=item["phone"],
-                        tg_username=item["tg"])
+                        tg_username=item["tg"], is_demo=True)
         db.add(client)
         db.flush()
 

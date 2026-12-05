@@ -103,6 +103,7 @@ class Client(Base):
     phone: Mapped[Optional[str]] = mapped_column(String(32), default=None)
     tg_username: Mapped[Optional[str]] = mapped_column(String(64), default=None)
     notes: Mapped[Optional[str]] = mapped_column(Text, default=None)
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
 
     owner: Mapped["User"] = relationship(back_populates="clients")

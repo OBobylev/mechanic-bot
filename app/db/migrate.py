@@ -1,15 +1,17 @@
-"""Лёгкие миграции при старте.
+"""Лёгкие миграции при старте (Postgres и SQLite).
 
-Postgres: колонки-перечисления создавались как нативные ENUM-типы. При расширении
-списка услуг это ломается ('invalid input value for enum'). Конвертируем их в
-обычный VARCHAR (idempotent). SQLite менять не нужно — там enum и так строки.
+1) Postgres: колонки-перечисления создавались как нативные ENUM-типы. При расширении
+   списка услуг это ломается ('invalid input value for enum'). Конвертируем в VARCHAR.
+2) Добавляем новые колонки, которые create_all не создаёт в существующих таблицах.
+
+Все операции идемпотентны.
 """
-from sqlalchemy import text
+from sqlalchemy import inspect, text
 
 from app.db.session import engine
 
-# (таблица, колонка, длина)
-_TEXT_COLUMNS = [
+# (таблица, колонка, длина) — enum-колонки для конвертации в Postgres
+_ENUM_TEXT_COLUMNS = [
     ("service_templates", "service_type", 32),
     ("service_templates", "mode", 16),
     ("services", "service_type", 32),
@@ -17,6 +19,11 @@ _TEXT_COLUMNS = [
     ("rules", "mode", 16),
     ("planned_visits", "service_type", 32),
     ("reminders", "status", 16),
+]
+
+# (таблица, колонка, DDL-тип) — новые колонки, добавляемые в имеющиеся таблицы
+_NEW_COLUMNS = [
+    ("clients", "is_demo", "BOOLEAN DEFAULT FALSE"),
 ]
 
 
@@ -34,23 +41,39 @@ def _pg_enum_columns(conn) -> set:
     return {(r[0], r[1]) for r in rows}
 
 
-def run() -> None:
-    if engine.dialect.name != "postgresql":
-        return
+def _existing_columns() -> set:
+    insp = inspect(engine)
+    out = set()
+    for table in insp.get_table_names():
+        for col in insp.get_columns(table):
+            out.add((table, col["name"]))
+    return out
 
-    with engine.begin() as conn:
-        existing = _pg_enum_columns(conn)
-        for table, column, length in _TEXT_COLUMNS:
-            if (table, column) not in existing:
-                continue
-            # USING col::text сохраняет значения enum как строки
-            conn.execute(
-                text(
-                    f'ALTER TABLE "{table}" ALTER COLUMN "{column}" TYPE VARCHAR({length}) '
-                    f'USING "{column}"::text'
+
+def run() -> None:
+    # 1) Postgres: enum -> varchar
+    if engine.dialect.name == "postgresql":
+        with engine.begin() as conn:
+            enum_cols = _pg_enum_columns(conn)
+            for table, column, length in _ENUM_TEXT_COLUMNS:
+                if (table, column) not in enum_cols:
+                    continue
+                conn.execute(
+                    text(
+                        f'ALTER TABLE "{table}" ALTER COLUMN "{column}" TYPE VARCHAR({length}) '
+                        f'USING "{column}"::text'
+                    )
                 )
-            )
-            print(f"enum->varchar: {table}.{column}")
+                print(f"enum->varchar: {table}.{column}")
+
+    # 2) Новые колонки (обе СУБД)
+    existing = _existing_columns()
+    with engine.begin() as conn:
+        for table, column, ddl_type in _NEW_COLUMNS:
+            if (table, column) in existing:
+                continue
+            conn.execute(text(f'ALTER TABLE "{table}" ADD COLUMN "{column}" {ddl_type}'))
+            print(f"add column: {table}.{column}")
 
 
 if __name__ == "__main__":

@@ -83,6 +83,37 @@ async def on_seed(message: Message) -> None:
     )
 
 
+@router.message(Command("cleardemo"))
+async def on_clear_demo(message: Message) -> None:
+    """Удаляет только демо-клиентов (залитых /seed), реальных не трогает."""
+    user = message.from_user
+    if user is None:
+        return
+    if user.id not in settings.admins:
+        await message.answer("Команда недоступна.")
+        return
+
+    from app.db.session import SessionLocal
+    from app.db.models import Client, User
+
+    with SessionLocal() as db:
+        master = db.query(User).filter_by(tg_user_id=user.id).first()
+        if master is None:
+            await message.answer("Сначала нажмите /start.")
+            return
+        demo = db.query(Client).filter_by(owner_id=master.id, is_demo=True).all()
+        count = len(demo)
+        for c in demo:
+            db.delete(c)  # каскадно удаляет авто, визиты, планы, правила
+        db.commit()
+
+    await message.answer(
+        f"Готово 🧹 Удалено демо-клиентов: <b>{count}</b>.\n"
+        "Ваши собственные клиенты не затронуты.",
+        reply_markup=build_webapp_keyboard(),
+    )
+
+
 @router.message(F.web_app_data)
 async def on_webapp_data(message: Message) -> None:
     await message.answer("Принято 👍")
