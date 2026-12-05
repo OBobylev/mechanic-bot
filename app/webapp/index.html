@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Механик</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: #ffffff; --card: #ffffff; --card-2: #f4f5f7;
+    --text: #0f1115; --text-2: #707579; --text-3: #8e9297;
+    --accent: #3b7dd8; --accent-soft: #e7f0fd;
+    --green: #2eb67d; --green-soft: #e3f7ee;
+    --amber: #e0a800; --amber-soft: #fff6dd;
+    --red: #e5484d; --red-soft: #fdecec;
+    --border: #e9eaec; --radius: 16px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #17212b; --card: #1f2c39; --card-2: #26343f;
+      --text: #f1f3f5; --text-2: #9aa6b1; --text-3: #7b8794;
+      --accent: #6ea8f7; --accent-soft: #1f3348;
+      --green: #4ed6a0; --green-soft: #16392c;
+      --amber: #f2c14e; --amber-soft: #3a3115;
+      --red: #f4787c; --red-soft: #3b1d20;
+      --border: #2b3a48;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--text);
+    display: flex; flex-direction: column; min-height: 100vh;
+  }
+  header {
+    padding: 16px 16px 8px; display: flex; align-items: center; gap: 10px;
+  }
+  header .avatar {
+    width: 38px; height: 38px; border-radius: 50%;
+    background: linear-gradient(135deg, #3b7dd8, #6ea8f7);
+    color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700;
+  }
+  header .who b { display: block; font-size: 15px; }
+  header .who small { color: var(--text-2); font-size: 12px; }
+  main { flex: 1; padding: 8px 16px 96px; overflow-y: auto; }
+  h2 { font-size: 20px; margin: 4px 0 12px; letter-spacing: -.2px; }
+  .muted { color: var(--text-2); font-size: 12px; font-weight: 500; letter-spacing: 0; }
+  .section-title {
+    font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .6px;
+    color: var(--text-2); margin: 20px 4px 8px;
+  }
+  .alert {
+    display: flex; gap: 10px; align-items: center; padding: 12px 14px;
+    border-radius: var(--radius); background: var(--accent-soft); color: var(--accent);
+    font-weight: 600; font-size: 14px; margin-bottom: 12px;
+  }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius); overflow: hidden;
+  }
+  .row {
+    display: flex; align-items: center; gap: 10px; padding: 13px 14px;
+    cursor: pointer;
+  }
+  .row + .row { border-top: 1px solid var(--border); }
+  .row:active { background: var(--card-2); }
+  .ava {
+    width: 42px; height: 42px; border-radius: 50%; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    color: #fff; font-weight: 700; font-size: 15px;
+  }
+  .main { flex: 1; min-width: 0; }
+  .main b { display: block; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .main span { display: block; font-size: 13px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .badge {
+    font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;
+  }
+  .badge.due { background: var(--red-soft); color: var(--red); }
+  .badge.soon { background: var(--amber-soft); color: var(--amber); }
+  .badge.ok { background: var(--green-soft); color: var(--green); }
+  .chev { color: var(--text-3); font-size: 18px; }
+  .empty {
+    text-align: center; padding: 44px 20px; color: var(--text-2);
+  }
+  .empty .ico { font-size: 46px; margin-bottom: 12px; }
+  .empty p { margin: 0; font-size: 14px; line-height: 1.5; }
+  .hidden { display: none !important; }
+  .loading { padding: 60px 20px; text-align: center; color: var(--text-2); }
+  .spinner {
+    width: 26px; height: 26px; border: 3px solid var(--border);
+    border-top-color: var(--accent); border-radius: 50%; margin: 0 auto 12px;
+    animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Client detail */
+  .back { background: none; border: none; color: var(--accent); font-size: 15px; font-weight: 600; cursor: pointer; padding: 0 4px 0 0; }
+  .hero { text-align: center; padding: 18px 0 10px; }
+  .hero .big {
+    width: 64px; height: 64px; border-radius: 50%; margin: 0 auto 10px;
+    display: flex; align-items: center; justify-content: center; color: #fff; font-size: 24px; font-weight: 700;
+  }
+  .hero h3 { margin: 0 0 4px; font-size: 19px; }
+  .hero p { margin: 0; color: var(--text-2); font-size: 14px; }
+  .tg-link {
+    display: inline-flex; align-items: center; gap: 5px; margin-top: 8px; padding: 5px 12px;
+    border-radius: 999px; background: var(--accent-soft); color: var(--accent);
+    font-size: 13px; font-weight: 600;
+  }
+  .info { padding: 4px 14px; }
+  .info-row { display: flex; justify-content: space-between; gap: 12px; padding: 11px 0; font-size: 14px; }
+  .info-row + .info-row { border-top: 1px solid var(--border); }
+  .info-row .l { color: var(--text-2); }
+  .info-row .v { font-weight: 500; text-align: right; }
+  .timeline { padding: 8px 14px; }
+  .tl { position: relative; padding: 0 0 14px 22px; }
+  .tl::before { content: ""; position: absolute; left: 4px; top: 5px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
+  .tl::after { content: ""; position: absolute; left: 8px; top: 16px; bottom: 0; width: 1px; background: var(--border); }
+  .tl:last-child::after { display: none; }
+  .tl .d { font-size: 12px; color: var(--text-2); }
+  .tl .t { font-size: 14px; font-weight: 600; }
+  .tl .m { font-size: 13px; color: var(--text-2); }
+  .planned { padding: 10px 12px; }
+  .plan { display: flex; gap: 10px; padding: 10px 12px; border-radius: 12px; margin-bottom: 8px; background: var(--green-soft); border: 1px solid rgba(46,182,125,.35); }
+  .plan.tent { background: var(--amber-soft); border-color: rgba(224,168,0,.4); }
+  .plan .pi { flex: 1; }
+  .plan .pd { font-size: 13px; font-weight: 700; color: var(--green); }
+  .plan.tent .pd { color: var(--amber); }
+  .plan .pt { font-size: 14px; font-weight: 600; }
+  .plan .pm { font-size: 12px; color: var(--text-2); }
+  .plan .tag { font-size: 10px; font-weight: 700; text-transform: uppercase; padding: 3px 7px; border-radius: 6px; height: fit-content; }
+  .plan .tag { background: var(--green); color: #fff; }
+  .plan.tent .tag { background: var(--amber); color: #3a2c00; }
+  .composer {
+    background: var(--accent); color: #fff; padding: 11px 14px;
+    border-radius: 16px 16px 16px 4px; font-size: 14.5px; line-height: 1.4;
+    max-width: 92%; margin: 0 0 8px auto;
+  }
+  .composer small { display: block; font-size: 10.5px; opacity: .78; text-align: right; margin-top: 4px; }
+  .btn {
+    width: 100%; padding: 13px; border-radius: 12px; font-size: 15px; font-weight: 600;
+    border: none; cursor: pointer; font-family: inherit;
+  }
+  .btn.primary { background: var(--accent); color: #fff; }
+  .btn.secondary { background: var(--card-2); color: var(--text); }
+  .btn-row { display: flex; gap: 8px; margin-top: 8px; }
+  .btn-row .btn { flex: 1; }
+  textarea {
+    width: 100%; min-height: 110px; padding: 11px 13px; border-radius: 14px;
+    border: 1.5px solid var(--accent); background: var(--card-2); color: var(--text);
+    font-size: 14.5px; line-height: 1.4; font-family: inherit; outline: none; resize: vertical;
+  }
+  .toast {
+    position: fixed; left: 50%; bottom: 20px; transform: translate(-50%, 20px);
+    background: #2b3a48; color: #fff; padding: 11px 18px; border-radius: 12px;
+    font-size: 13.5px; opacity: 0; pointer-events: none; transition: all .25s;
+    max-width: 88%; text-align: center; z-index: 100;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+</style>
+</head>
+<body>
+
+<header id="hdr">
+  <div class="avatar" id="hAvatar">Х</div>
+  <div class="who">
+    <b id="hName">Загрузка…</b>
+    <small id="hSub">@—</small>
+  </div>
+</header>
+
+<main id="main">
+  <div class="loading" id="loading"><div class="spinner"></div>Загружаю данные…</div>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const tg = window.Telegram?.WebApp;
+const API = window.location.origin;
+
+function initData() { return tg?.initData || ''; }
+
+async function api(path, opts = {}) {
+  const res = await fetch(API + path, {
+    ...opts,
+    headers: {
+      'Authorization': 'tma ' + initData(),
+      'Content-Type': 'application/json',
+      ...(opts.headers || {}),
+    },
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(res.status + ': ' + text.slice(0, 200));
+  }
+  return res.status === 204 ? null : res.json();
+}
+
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._tm); t._tm = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+const COLORS = ['#e0763b', '#9b6bd6', '#3b7dd8', '#2eb67d', '#c95f8a', '#6a8ca0', '#8a9b3b'];
+function colorFor(id) { return COLORS[(id || 0) % COLORS.length]; }
+function initials(name) {
+  const p = (name || '?').trim().split(/\s+/);
+  return ((p[0]?.[0] || '') + (p[1]?.[0] || '')).toUpperCase() || '?';
+}
+const TYPE_LABEL = {
+  oil: 'Замена масла', detailing: 'Детейлинг',
+  anti_corrosion: 'Антикор днища', wash: 'Мойка',
+};
+
+function setHeader(name, sub) {
+  document.getElementById('hName').textContent = name;
+  document.getElementById('hSub').textContent = sub;
+  document.getElementById('hAvatar').textContent = initials(name);
+}
+
+// ---------- HOME ----------
+async function renderHome() {
+  const main = document.getElementById('main');
+  main.innerHTML = '<div class="loading"><div class="spinner"></div>Загружаю данные…</div>';
+  try {
+    const [me, home] = await Promise.all([api('/api/me'), api('/api/home')]);
+    setHeader(me.name, me.tg_username ? '@' + me.tg_username : 'мастер');
+
+    const due = home.filter(r => r.days_overdue >= 0);
+    const soon = home.filter(r => r.days_overdue < 0);
+    let html = '';
+
+    if (me.due_count > 0) {
+      html += `<div class="alert">🔔 Сегодня созрели ${me.due_count} ${plural(me.due_count, 'клиент', 'клиента', 'клиентов')} — напомните им о визите</div>`;
+    }
+
+    if (!home.length) {
+      main.innerHTML = `
+        <div class="empty">
+          <div class="ico">🚀</div>
+          <p>Пока пусто.<br>Добавьте первого клиента — я напомню, когда придёт время.</p>
+        </div>`;
+      return;
+    }
+
+    if (due.length) {
+      html += `<div class="section-title">🔴 Созрели (${due.length})</div><div class="card">`;
+      html += due.map(reminderRow).join('');
+      html += '</div>';
+    }
+    if (soon.length) {
+      html += `<div class="section-title">🟡 Скоро (${soon.length})</div><div class="card">`;
+      html += soon.map(reminderRow).join('');
+      html += '</div>';
+    }
+    main.innerHTML = html;
+  } catch (e) {
+    main.innerHTML = `<div class="empty"><div class="ico">⚠️</div><p>Не удалось загрузить.<br><small>${e.message}</small></p></div>`;
+  }
+}
+
+function plural(n, one, few, many) {
+  const m = n % 10, h = n % 100;
+  if (h >= 11 && h <= 14) return many;
+  if (m === 1) return one;
+  if (m >= 2 && m <= 4) return few;
+  return many;
+}
+
+function reminderRow(r) {
+  const label = TYPE_LABEL[r.service_type] || 'Работа';
+  const d = r.days_overdue;
+  const badge = d >= 0
+    ? `<span class="badge due">${d === 0 ? 'сегодня' : d + ' дн. назад'}</span>`
+    : `<span class="badge soon">через ${-d} дн.</span>`;
+  return `<div class="row" onclick="openClient(${r.client_id})">
+    <div class="ava" style="background:${colorFor(r.client_id)}">${initials(r.client_name)}</div>
+    <div class="main"><b>${esc(r.client_name)}</b><span>${label}</span></div>
+    ${badge}<span class="chev">›</span>
+  </div>`;
+}
+function esc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+// ---------- CLIENT ----------
+async function openClient(id) {
+  const main = document.getElementById('main');
+  main.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+  try {
+    const c = await api('/api/clients/' + id + '/card');
+    const vehicle = c.vehicles?.[0];
+    const car = vehicle ? [vehicle.make, vehicle.model, vehicle.year].filter(Boolean).join(' ') : '—';
+    const planned = c.planned_visits || [];
+    const services = c.services || [];
+    const nameHint = TYPE_LABEL[services[0]?.service_type] || 'визит';
+
+    let html = `
+      <button class="back" onclick="renderHome()">‹ Назад</button>
+      <div class="hero">
+        <div class="big" style="background:${colorFor(c.id)}">${initials(c.name)}</div>
+        <h3>${esc(c.name)}</h3>
+        <p>${esc(c.phone || 'телефон не указан')}</p>
+        ${c.tg_username ? `<span class="tg-link">✈ ${esc(c.tg_username)}</span>` : ''}
+      </div>
+      <div class="card info" style="margin-bottom:10px;">
+        <div class="info-row"><span class="l">Авто</span><span class="v">${esc(car)}</span></div>
+        <div class="info-row"><span class="l">Визитов</span><span class="v">${services.length}</span></div>
+      </div>`;
+
+    if (planned.length) {
+      html += `<div class="section-title">📅 Планируемые визиты</div><div class="card planned">`;
+      html += planned.map(p => {
+        const tent = !p.confirmed;
+        return `<div class="plan ${tent ? 'tent' : ''}">
+          <div class="pi"><div class="pd">${esc(p.planned_for)}</div>
+          <div class="pt">${TYPE_LABEL[p.service_type] || 'Работа'}</div>
+          <div class="pm">${esc(p.slot_note || '')}</div></div>
+          <span class="tag">${tent ? 'ожидает' : 'записан'}</span>
+        </div>`;
+      }).join('');
+      html += '</div>';
+    }
+
+    if (services.length) {
+      html += `<div class="section-title">История визитов</div><div class="card timeline">`;
+      html += services.map(s => `
+        <div class="tl"><div class="d">${esc(s.done_at)}</div>
+        <div class="t">${TYPE_LABEL[s.service_type] || 'Работа'}</div>
+        <div class="m">${s.mileage ? s.mileage.toLocaleString('ru-RU') + ' км' : ''}${s.price ? ' · ' + s.price.toLocaleString('ru-RU') + ' ₽' : ''}</div></div>`).join('');
+      html += '</div>';
+    } else {
+      html += `<div class="empty" style="padding:24px;"><p>Визитов пока нет</p></div>`;
+    }
+
+    main.innerHTML = html;
+    window.scrollTo(0, 0);
+  } catch (e) {
+    main.innerHTML = `<div class="empty"><div class="ico">⚠️</div><p>Не удалось открыть клиента<br><small>${e.message}</small></p></div>`;
+  }
+}
+
+// ---------- BOOT ----------
+(function boot() {
+  if (tg) { tg.ready(); tg.expand(); tg.setHeaderColor?.('#ffffff'); }
+  if (!initData()) {
+    document.getElementById('main').innerHTML =
+      '<div class="empty"><div class="ico">🔒</div><p>Откройте приложение из Telegram-бота.</p></div>';
+    return;
+  }
+  renderHome();
+})();
+</script>
+</body>
+</html>
