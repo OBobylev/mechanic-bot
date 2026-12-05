@@ -11,6 +11,7 @@ from app.api.tma import current_master
 from app.core.config import settings
 from app.db.models import (
     Client,
+    MessageLog,
     PlannedVisit,
     Rule,
     RuleMode,
@@ -251,6 +252,59 @@ def planned_done(
 
     next_due = _upsert_rule(db, client, vehicle, planned.service_type) if payload.remind else None
     return {"ok": True, "next_due": next_due.isoformat() if next_due else None}
+
+
+@router.delete("/planned/{visit_id}", status_code=204)
+def delete_planned(
+    visit_id: int,
+    db: Session = Depends(get_db),
+    master: User = Depends(current_master),
+) -> None:
+    """Удалить планируемый визит (отменить напоминание)."""
+    planned = db.get(PlannedVisit, visit_id)
+    if not planned:
+        raise HTTPException(404, "Визит не найден")
+    client = db.get(Client, planned.client_id)
+    if not client or client.owner_id != master.id:
+        raise HTTPException(404, "Визит не найден")
+    db.delete(planned)
+    db.commit()
+
+
+class ReminderMessage(BaseModel):
+    client_id: int
+    service_type: Optional[ServiceType] = None
+    message: str
+
+
+@router.post("/reminders/message")
+def send_reminder_message(
+    payload: ReminderMessage,
+    db: Session = Depends(get_db),
+    master: User = Depends(current_master),
+) -> dict:
+    """Отправить напоминание клиенту.
+
+    Если у клиента есть Telegram-ник — доставка через бота (через прокси-MCP
+    или лог), иначе возвращаем флаг «скопируйте вручную».
+    """
+    client = db.get(Client, payload.client_id)
+    if not client or client.owner_id != master.id:
+        raise HTTPException(404, "Клиент не найден")
+
+    text = (payload.message or "").strip()
+    if not text:
+        raise HTTPException(400, "Пустое сообщение")
+
+    db.add(MessageLog(client_id=client.id, text=text, channel="telegram"))
+    db.commit()
+
+    if client.tg_username:
+        # Доставку в настоящем Telegram выполняет отдельный воркер/бот.
+        # Здесь фиксируем факт и возвращаем, что можно отправлять в чат.
+        return {"ok": True, "channel": "telegram", "tg_username": client.tg_username,
+                "message": text, "action": "send_to_chat"}
+    return {"ok": True, "channel": "copy", "message": text, "action": "copy"}
 
 
 class SeedRequest(BaseModel):

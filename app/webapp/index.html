@@ -137,6 +137,24 @@
     background: var(--green-soft); color: var(--green); border: 1px solid rgba(46,182,125,.4);
   }
   .plan.tent + .done-btn { background: var(--amber-soft); color: var(--amber); border-color: rgba(224,168,0,.45); }
+
+  .plan-actions { display: flex; gap: 8px; margin: -2px 0 8px; }
+  .plan-actions .done-btn { flex: 1; margin: 0; }
+  .del-btn {
+    width: 46px; flex-shrink: 0; margin: 0; padding: 9px; border-radius: 10px;
+    background: var(--red-soft); color: var(--red); border: 1px solid rgba(229,72,77,.35);
+    font-size: 15px;
+  }
+  .msg-btn {
+    margin: 0 0 12px; padding: 9px; font-size: 13.5px; border-radius: 10px;
+    background: var(--accent-soft); color: var(--accent); border: 1px solid rgba(59,125,216,.3);
+  }
+  .field textarea {
+    width: 100%; padding: 11px 12px; border-radius: 11px;
+    border: 1px solid var(--border); background: var(--card-2);
+    color: var(--text); font-size: 15px; font-family: inherit; outline: none; resize: vertical;
+  }
+  .field input:disabled { opacity: .75; }
   .composer {
     background: var(--accent); color: #fff; padding: 11px 14px;
     border-radius: 16px 16px 16px 4px; font-size: 14.5px; line-height: 1.4;
@@ -813,7 +831,11 @@ async function openClient(id) {
           <div class="pm">${esc(p.slot_note || '')}</div></div>
           <span class="tag">${tent ? 'к визиту' : 'записан'}</span>
         </div>
-        <button class="btn done-btn" onclick="plannedDone(${p.id}, ${c.id}, '${p.service_type}')">✓ Визит был</button>`;
+        <div class="plan-actions">
+          <button class="btn done-btn" onclick="plannedDone(${p.id}, ${c.id}, '${p.service_type}')">✓ Визит был</button>
+          <button class="btn del-btn" onclick="deletePlanned(${p.id}, ${c.id})" title="Удалить">🗑</button>
+        </div>
+        <button class="btn msg-btn" onclick="openReminderMsg(${c.id}, '${p.service_type}')">✉️ Напомнить клиенту</button>`;
       }).join('');
       html += '</div>';
     }
@@ -889,7 +911,7 @@ function plannedDone(visitId, clientId, serviceType) {
       <div class="field"><label>Пробег, км</label><input id="vKm" inputmode="numeric" placeholder="опционально"></div>
     </div>
     <div class="field"><label>Стоимость, ₽</label><input id="vPrice" inputmode="numeric" placeholder="опционально"></div>
-    <button class="btn primary" onclick="submitVisit(${visitId})">Молодец, визит был</button>
+    <button class="btn primary" onclick="submitVisit(${visitId})">Визит был</button>
   `;
   document.getElementById('vDate').value = new Date().toISOString().slice(0, 10);
   document.getElementById('backdrop').classList.add('open');
@@ -912,6 +934,80 @@ async function submitVisit(plannedId) {
     if (res.planned) toast('Добавлено в напоминания на ' + humanDate(payload.done_at));
     else toast(res.next_due ? 'Записано. Напомню примерно ' + humanDate(res.next_due) : 'Визит сохранён');
     openClient(currentClientId);
+  } catch (e) {
+    toast('Ошибка: ' + e.message);
+  }
+}
+
+// ---------- REMINDER MESSAGE ----------
+function buildReminderText(clientName, stype) {
+  const first = (clientName || '').split(' ')[0] || 'здравствуйте';
+  const label = TYPE_LABEL[stype] || 'визит';
+  return `${first}, здравствуйте! Подходит срок для услуги «${label}». Запишу вас на удобное время?`;
+}
+
+async function openReminderMsg(clientId, stype) {
+  currentClientId = clientId;
+  let card;
+  try { card = await api('/api/clients/' + clientId + '/card'); } catch { card = null; }
+  const name = card?.name || '';
+  const tg = card?.tg_username || '';
+  const text = buildReminderText(name, stype);
+  document.getElementById('sheetTitle').textContent = 'Напомнить клиенту';
+  document.getElementById('sheetBody').innerHTML = `
+    <div class="field"><label>Кому</label>
+      <input value="${esc(name)}${tg ? ' · ' + esc(tg) : ' · без Telegram'}" disabled>
+    </div>
+    <div class="field"><label>Сообщение</label>
+      <textarea id="rmText" rows="5">${esc(text)}</textarea>
+    </div>
+    <p class="form-note">${tg
+      ? 'Клиент есть в Telegram — отправим сообщение в чат.'
+      : 'Telegram-ника нет — подготовим текст для копирования.'}</p>
+    <button class="btn primary" onclick="sendReminderMsg(${clientId}, '${stype}')">${tg ? 'Отправить в Telegram' : 'Скопировать сообщение'}</button>
+  `;
+  document.getElementById('backdrop').classList.add('open');
+}
+
+async function sendReminderMsg(clientId, stype) {
+  const text = document.getElementById('rmText').value.trim();
+  if (!text) { toast('Сообщение пустое'); return; }
+  try {
+    const res = await api('/api/reminders/message', {
+      method: 'POST',
+      body: JSON.stringify({ client_id: clientId, service_type: stype, message: text }),
+    });
+    if (res.action === 'copy') {
+      await copyText(text);
+      toast('Текст скопирован — вставьте в SMS/WhatsApp');
+    } else {
+      // открываем чат с клиентом и подсказываем отправить
+      const nick = (res.tg_username || '').replace('@', '');
+      if (nick) window.open('https://t.me/' + nick, '_blank');
+      toast('Сообщение готово — отправьте в чате с ' + (res.tg_username || 'клиентом'));
+    }
+    closeSheet();
+  } catch (e) {
+    toast('Ошибка: ' + e.message);
+  }
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    document.execCommand('copy'); ta.remove();
+  }
+}
+
+async function deletePlanned(visitId, clientId) {
+  if (!confirm('Удалить напоминание?')) return;
+  try {
+    await api('/api/planned/' + visitId, { method: 'DELETE' });
+    toast('Напоминание удалено');
+    openClient(clientId);
   } catch (e) {
     toast('Ошибка: ' + e.message);
   }
