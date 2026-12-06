@@ -45,11 +45,12 @@ def calendar(
 
     events: List[dict] = []
 
-    # Факты — визиты, которые состоялись
+    # Факты — только состоявшиеся визиты (дата не в будущем).
+    # Даже если по ошибке в services попала будущая дата, в календаре не покажем её как «был».
     for s in (
         db.query(Service)
         .filter(Service.client_id.in_(names.keys()) if names else False)
-        .filter(Service.done_at >= start, Service.done_at <= end)
+        .filter(Service.done_at >= start, Service.done_at <= end, Service.done_at <= today)
         .all()
     ):
         events.append({

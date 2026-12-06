@@ -357,6 +357,17 @@ async function api(path, opts = {}) {
   return res.status === 204 ? null : res.json();
 }
 
+function localISO(d) {
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+
+function todayISO() {
+  // локальная дата (не UTC), чтобы в Москве не уезжала на день назад
+  return localISO(new Date());
+}
+
 function toast(msg) {
   const t = document.getElementById('toast');
   t.textContent = msg; t.classList.add('show');
@@ -396,7 +407,8 @@ async function renderHome() {
     setHeader(me.name, me.tg_username ? '@' + me.tg_username : 'мастер');
 
     const due = home.filter(r => r.days_overdue >= 0);
-    const soon = home.filter(r => r.days_overdue < 0);
+    const soon = home.filter(r => r.days_overdue < 0 && r.days_overdue >= -60);
+    const later = home.filter(r => r.days_overdue < -60);
     let html = '';
 
     if (me.due_count > 0) {
@@ -420,6 +432,11 @@ async function renderHome() {
     if (soon.length) {
       html += `<div class="section-title">🟡 Скоро (${soon.length})</div><div class="card">`;
       html += soon.map(reminderRow).join('');
+      html += '</div>';
+    }
+    if (later.length) {
+      html += `<div class="section-title">⚪ Позже (${later.length})</div><div class="card">`;
+      html += later.map(reminderRow).join('');
       html += '</div>';
     }
     main.innerHTML = html;
@@ -737,7 +754,7 @@ async function renderCalendar(view) {
       html += '<div class="cal-week">';
       for (let i = 0; i < 7; i++) {
         const d = new Date(start); d.setDate(start.getDate() + i);
-        const iso = d.toISOString().slice(0, 10);
+        const iso = localISO(d);
         const dayEvents = data.events.filter(e => e.date === iso);
         const isToday = iso === data.today;
         html += `<div class="cal-day ${isToday ? 'today' : ''}">
@@ -787,7 +804,7 @@ function calShift(dir) {
   const base = calAnchor ? new Date(calAnchor) : new Date();
   if (calView === 'week') base.setDate(base.getDate() + dir * 7);
   else base.setMonth(base.getMonth() + dir);
-  calAnchor = base.toISOString().slice(0, 10);
+  calAnchor = localISO(base);
   renderCalendar();
 }
 
@@ -897,7 +914,7 @@ async function openAddVisit(clientId, presetType) {
     <p class="form-note">Дата в будущем — добавится как напоминание/план. Прошлая — как состоявшийся визит.</p>
     <button class="btn primary" onclick="submitVisit(null)">Сохранить</button>
   `;
-  document.getElementById('vDate').value = new Date().toISOString().slice(0, 10);
+  document.getElementById('vDate').value = todayISO();
   document.getElementById('backdrop').classList.add('open');
 }
 
@@ -913,7 +930,7 @@ function plannedDone(visitId, clientId, serviceType) {
     <div class="field"><label>Стоимость, ₽</label><input id="vPrice" inputmode="numeric" placeholder="опционально"></div>
     <button class="btn primary" onclick="submitVisit(${visitId})">Визит был</button>
   `;
-  document.getElementById('vDate').value = new Date().toISOString().slice(0, 10);
+  document.getElementById('vDate').value = todayISO();
   document.getElementById('backdrop').classList.add('open');
 }
 
@@ -1048,7 +1065,7 @@ function openAddClient() {
 
     <button class="btn primary" onclick="submitClient()">Сохранить клиента</button>
   `;
-  const d = new Date(); const iso = d.toISOString().slice(0, 10);
+  const d = new Date(); const iso = localISO(d);
   document.getElementById('fDate').value = iso;
   window.scrollTo(0, 0);
   ensureTemplates().then(() => {

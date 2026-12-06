@@ -69,7 +69,7 @@ def me(
 ) -> dict:
     """Профиль мастера + счётчики для шапки приложения."""
     clients = db.query(Client).filter_by(owner_id=master.id).all()
-    reminders = _reminders_payload(db, master.id, horizon_days=30)
+    reminders = _reminders_payload(db, master.id, horizon_days=365)
     due = [r for r in reminders if r.days_overdue >= 0]
     soon = [r for r in reminders if r.days_overdue < 0]
     return {
@@ -87,8 +87,8 @@ def home(
     db: Session = Depends(get_db),
     master: User = Depends(current_master),
 ) -> List[ReminderWithClient]:
-    """Главный экран: созревшие и ближайшие напоминания (до 30 дней вперёд)."""
-    return _reminders_payload(db, master.id, horizon_days=30)
+    """Главный экран: все актуальные напоминания на год вперёд."""
+    return _reminders_payload(db, master.id, horizon_days=365)
 
 
 @router.get("/my-clients")
