@@ -693,15 +693,6 @@ function openTemplate(id) {
       <div class="field" style="max-width:84px"><label>Иконка</label><input id="tEmoji" maxlength="4" value="${esc(t?.emoji || '🔧')}"></div>
       <div class="field"><label>Название</label><input id="tTitle" value="${esc(t?.title || '')}" placeholder="Например, Химчистка салона"></div>
     </div>
-    ${isNew ? `
-    <div class="field"><label>Базовый тип</label>
-      <select id="tType">
-        <option value="oil">Масло</option>
-        <option value="detailing">Детейлинг</option>
-        <option value="anti_corrosion">Антикор</option>
-        <option value="wash">Мойка</option>
-      </select>
-    </div>` : ''}
     <div class="field"><label>Когда напоминать</label>
       <select id="tMode" onchange="syncModeFields()">
         <option value="both" ${mode==='both'?'selected':''}>По пробегу или времени, что раньше</option>
@@ -746,7 +737,9 @@ async function saveTemplate(id) {
     if (id) {
       await api('/api/templates/' + id, { method: 'PATCH', body: JSON.stringify(body) });
     } else {
-      body.service_type = document.getElementById('tType').value;
+      // Базовый тип больше не выбирается: берём безобидный general-тип (детейлинг универсален по смыслу),
+      // а правило задаётся полями ниже.
+      body.service_type = 'detailing';
       await api('/api/templates', { method: 'POST', body: JSON.stringify(body) });
     }
     closeSheet();
