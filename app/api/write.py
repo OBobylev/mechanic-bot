@@ -196,7 +196,8 @@ def add_visit(
             client_id=client.id,
             service_type=payload.service_type,
             planned_for=done_at,
-            slot_note=payload.notes or None,
+            slot_note=(payload.notes or None) [:120] if payload.notes else None,
+            notes=payload.notes or None,
             confirmed=False,
         ))
         db.commit()
@@ -244,7 +245,7 @@ def planned_done(
         done_at=done_at,
         mileage=payload.mileage,
         price=payload.price,
-        notes=payload.notes,
+        notes=payload.notes or planned.notes,
     ))
     if vehicle and payload.mileage:
         vehicle.current_mileage = payload.mileage

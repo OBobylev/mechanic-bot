@@ -144,7 +144,7 @@ def client_card(
             {
                 "id": p.id, "service_type": p.service_type.value,
                 "planned_for": p.planned_for.isoformat(),
-                "slot_note": p.slot_note, "confirmed": p.confirmed,
+                "slot_note": p.slot_note, "notes": p.notes, "confirmed": p.confirmed,
             }
             for p in client.planned_visits
         ],

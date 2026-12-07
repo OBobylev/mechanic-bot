@@ -138,6 +138,7 @@ class PlannedVisit(Base):
     service_type: Mapped[ServiceType] = mapped_column(Enum(ServiceType, native_enum=False, length=32))
     planned_for: Mapped[date] = mapped_column(Date)
     slot_note: Mapped[Optional[str]] = mapped_column(String(120), default=None)
+    notes: Mapped[Optional[str]] = mapped_column(Text, default=None)
     confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
 
     client: Mapped["Client"] = relationship(back_populates="planned_visits")

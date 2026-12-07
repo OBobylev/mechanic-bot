@@ -24,6 +24,7 @@ _ENUM_TEXT_COLUMNS = [
 # (таблица, колонка, DDL-тип) — новые колонки, добавляемые в имеющиеся таблицы
 _NEW_COLUMNS = [
     ("clients", "is_demo", "BOOLEAN DEFAULT FALSE"),
+    ("planned_visits", "notes", "TEXT"),
 ]
 
 

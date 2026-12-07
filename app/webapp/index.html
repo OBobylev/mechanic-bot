@@ -156,6 +156,7 @@
   .plan.tent .pd { color: var(--amber); }
   .plan .pt { font-size: 14px; font-weight: 600; }
   .plan .pm { font-size: 12px; color: var(--text-2); }
+  .pnote { color: var(--text-2); font-style: italic; margin-top: 2px; }
   .plan .tag { font-size: 10px; font-weight: 700; text-transform: uppercase; padding: 3px 7px; border-radius: 6px; height: fit-content; }
   .plan .tag { background: var(--green); color: #fff; }
   .plan.tent .tag { background: var(--amber); color: #3a2c00; }
@@ -937,7 +938,8 @@ async function openClient(id) {
         return `<div class="plan ${tent ? 'tent' : ''}">
           <div class="pi"><div class="pd">${esc(p.planned_for)}</div>
           <div class="pt">${TYPE_LABEL[p.service_type] || 'Работа'}</div>
-          <div class="pm">${esc(p.slot_note || '')}</div></div>
+          <div class="pm">${esc(p.slot_note || '')}</div>
+          ${p.notes ? `<div class="pm pnote">📝 ${esc(p.notes)}</div>` : ''}</div>
           <span class="tag">${tent ? 'к визиту' : 'записан'}</span>
         </div>
         <div class="plan-actions">
@@ -954,7 +956,8 @@ async function openClient(id) {
       html += services.map(s => `
         <div class="tl"><div class="d">${esc(s.done_at)}</div>
         <div class="t">${TYPE_LABEL[s.service_type] || 'Работа'}</div>
-        <div class="m">${s.mileage ? s.mileage.toLocaleString('ru-RU') + ' км' : ''}${s.price ? ' · ' + s.price.toLocaleString('ru-RU') + ' ₽' : ''}</div></div>`).join('');
+        <div class="m">${s.mileage ? s.mileage.toLocaleString('ru-RU') + ' км' : ''}${s.price ? ' · ' + s.price.toLocaleString('ru-RU') + ' ₽' : ''}</div>
+        ${s.notes ? `<div class="m pnote">📝 ${esc(s.notes)}</div>` : ''}</div>`).join('');
       html += '</div>';
     } else {
       html += `<div class="empty" style="padding:24px;"><p>Визитов пока нет</p></div>`;
@@ -1148,7 +1151,8 @@ async function openAddVisit(clientId, presetType) {
       <div class="field"><label>Пробег, км</label><input id="vKm" inputmode="numeric" placeholder="опционально"></div>
     </div>
     <div class="field"><label>Стоимость, ₽</label><input id="vPrice" inputmode="numeric" placeholder="опционально"></div>
-    <p class="form-note">Дата в будущем — добавится как напоминание/план. Прошлая — как состоявшийся визит.</p>
+    <div class="field"><label>Заметка</label><textarea id="vNotes" rows="2" placeholder="что угодно: детали, запчасти, договорённости"></textarea></div>
+    <p class="form-note">Дата сегодня/в будущем — добавится как план. Прошлая — как состоявшийся визит. Заметка сохранится в истории.</p>
     <button class="btn primary" onclick="submitVisit(null)">Сохранить</button>
   `;
   document.getElementById('vDate').value = todayISO();
@@ -1165,6 +1169,7 @@ function plannedDone(visitId, clientId, serviceType) {
       <div class="field"><label>Пробег, км</label><input id="vKm" inputmode="numeric" placeholder="опционально"></div>
     </div>
     <div class="field"><label>Стоимость, ₽</label><input id="vPrice" inputmode="numeric" placeholder="опционально"></div>
+    <div class="field"><label>Заметка</label><textarea id="vNotes" rows="2" placeholder="что угодно: детали, запчасти, договорённости"></textarea></div>
     <button class="btn primary" onclick="submitVisit(${visitId})">Визит был</button>
   `;
   document.getElementById('vDate').value = todayISO();
@@ -1177,6 +1182,7 @@ async function submitVisit(plannedId) {
     done_at: document.getElementById('vDate').value || null,
     mileage: parseInt(document.getElementById('vKm').value.replace(/\s/g, '')) || null,
     price: parseInt(document.getElementById('vPrice').value.replace(/\s/g, '')) || null,
+    notes: (document.getElementById('vNotes')?.value || '').trim() || null,
     remind: true,
   };
   try {
