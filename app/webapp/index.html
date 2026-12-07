@@ -129,6 +129,12 @@
   }
   .tg-link:active { transform: scale(.96); }
   .tg-link.pressed { background: var(--accent); color: #fff; }
+  .phone-link {
+    display: inline-block; padding: 2px 0; background: none; border: none;
+    color: var(--accent); font-size: 15px; font-weight: 600; font-family: inherit;
+    cursor: pointer; -webkit-user-select: none; user-select: none;
+  }
+  .phone-link.pressed { opacity: .6; }
   .info { padding: 4px 14px; }
   .info-row { display: flex; justify-content: space-between; gap: 12px; padding: 11px 0; font-size: 14px; }
   .info-row + .info-row { border-top: 1px solid var(--border); }
@@ -159,12 +165,13 @@
   }
   .plan.tent + .done-btn { background: var(--amber-soft); color: var(--amber); border-color: rgba(224,168,0,.45); }
 
-  .plan-actions { display: flex; gap: 8px; margin: -2px 0 8px; }
-  .plan-actions .done-btn { flex: 1; margin: 0; }
-  .del-btn {
-    width: 46px; flex-shrink: 0; margin: 0; padding: 9px; border-radius: 10px;
+  .plan-actions { display: flex; gap: 8px; margin: -2px 0 8px; align-items: stretch; }
+  .plan-actions .done-btn { flex: 1 1 auto; margin: 0; white-space: nowrap; }
+  .plan-actions .del-btn {
+    flex: 0 0 auto !important; width: auto !important; min-width: 0; margin: 0; padding: 9px 12px;
+    border-radius: 10px; white-space: nowrap;
     background: var(--red-soft); color: var(--red); border: 1px solid rgba(229,72,77,.35);
-    font-size: 15px;
+    font-size: 13.5px; font-weight: 600;
   }
   .msg-btn {
     margin: 0 0 12px; padding: 9px; font-size: 13.5px; border-radius: 10px;
@@ -882,7 +889,14 @@ async function openClient(id) {
       <div class="hero">
         <div class="big" style="background:${colorFor(c.id)}">${initials(c.name)}</div>
         <h3>${esc(c.name)}</h3>
-        <p>${esc(c.phone || 'телефон не указан')}</p>
+        ${c.phone
+          ? `<button class="phone-link" data-phone="${esc(c.phone)}"
+              onpointerdown="phonePressStart(event, '${esc(c.phone)}')"
+              onpointerup="phonePressEnd(event, '${esc(c.phone)}')"
+              onpointercancel="phonePressCancel()"
+              onpointerleave="phonePressCancel()"
+              onclick="event.preventDefault()">${esc(c.phone)}</button>`
+          : '<p>телефон не указан</p>'}
         ${tg ? `<button class="tg-link" data-nick="${esc(tg)}"
           onpointerdown="tgPressStart(event, '${esc(tg)}')"
           onpointerup="tgPressEnd(event, '${esc(tg)}')"
@@ -928,7 +942,7 @@ async function openClient(id) {
         </div>
         <div class="plan-actions">
           <button class="btn done-btn" onclick="plannedDone(${p.id}, ${c.id}, '${p.service_type}')">✓ Визит был</button>
-          <button class="btn del-btn" onclick="deletePlanned(${p.id}, ${c.id})" title="Удалить">🗑</button>
+          <button class="btn del-btn" onclick="deletePlanned(${p.id}, ${c.id})">Удалить</button>
         </div>
         <button class="btn msg-btn" onclick="openReminderMsg(${c.id}, '${p.service_type}')">✉️ Напомнить клиенту</button>`;
       }).join('');
@@ -1009,6 +1023,46 @@ async function copyTgNick(nick) {
 
 // Старый вызов (на случай прочих мест)
 function clientTgAction(nick) { openTgProfile(nick); }
+
+// ---------- PHONE: тап — звонок, долгое нажатие — копирование ----------
+let _phoneTimer = null;
+let _phoneLongFired = false;
+
+function phoneHref(phone) {
+  return 'tel:' + phone.replace(/[^\d+]/g, '');
+}
+
+function phonePressStart(ev, phone) {
+  _phoneLongFired = false;
+  const el = ev.currentTarget;
+  el.classList.add('pressed');
+  if (navigator.vibrate) navigator.vibrate(10);
+  clearTimeout(_phoneTimer);
+  _phoneTimer = setTimeout(async () => {
+    _phoneLongFired = true;
+    el.classList.remove('pressed');
+    if (navigator.vibrate) navigator.vibrate([20, 40, 20]);
+    await copyText(phone);
+    toast('📞 Номер ' + phone + ' скопирован');
+  }, 450);
+  ev.preventDefault();
+}
+
+function phonePressEnd(ev, phone) {
+  const el = ev.currentTarget;
+  el.classList.remove('pressed');
+  clearTimeout(_phoneTimer);
+  if (_phoneLongFired) { _phoneLongFired = false; return; }
+  window.location.href = phoneHref(phone);
+  ev.preventDefault();
+}
+
+function phonePressCancel(ev) {
+  const el = ev.currentTarget;
+  if (el) el.classList.remove('pressed');
+  _phoneLongFired = false;
+  clearTimeout(_phoneTimer);
+}
 
 // ---------- EDIT CLIENT ----------
 async function openEditClient(clientId) {
