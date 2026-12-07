@@ -942,7 +942,7 @@ async function renderCalendar(view) {
 }
 
 function calendarEvent(e) {
-  const label = TYPE_LABEL[e.service_type] || 'Работа';
+  const label = e.title || TYPE_LABEL[e.service_type] || 'Работа';
   const kind = e.type === 'past' ? 'past' : e.type === 'planned' ? 'planned' : 'reminder';
   const tag = e.type === 'past' ? 'был' : e.type === 'planned' ? 'план' : 'напомнить';
   const color = e.type === 'past' ? 'var(--text-2)' : e.type === 'planned' ? 'var(--green)' : 'var(--amber)';
@@ -1034,18 +1034,25 @@ async function openClient(id) {
       html += `<div class="section-title">Запланированные визиты (${planned.length})</div><div class="card planned">`;
       html += planned.map(p => {
         const tent = !p.confirmed;
+        const its = p.items || [{ service_type: p.service_type, title: null, price: p.price }];
+        const lines = its.map(it => {
+          const pr = it.price ? ' · ' + Number(it.price).toLocaleString('ru-RU') + ' ₽' : '';
+          return `<div class="pt">${esc(it.title || TYPE_LABEL[it.service_type] || 'Работа')}${pr}</div>`;
+        }).join('');
+        const firstType = its[0] ? its[0].service_type : 'oil';
         return `<div class="plan ${tent ? 'tent' : ''}">
           <div class="pi"><div class="pd">${fmtDate(p.planned_for)}</div>
-          <div class="pt">${TYPE_LABEL[p.service_type] || 'Работа'}</div>
-          <div class="pm">${esc(p.slot_note || '')}${p.price ? ' · ' + Number(p.price).toLocaleString('ru-RU') + ' ₽' : ''}</div>
+          ${lines}
+          ${p.total && its.length > 1 ? `<div class="pm">Итого: ${Number(p.total).toLocaleString('ru-RU')} ₽</div>` : ''}
+          ${p.slot_note ? `<div class="pm">${esc(p.slot_note)}</div>` : ''}
           ${p.notes ? `<div class="pm pnote">${esc(p.notes)}</div>` : ''}</div>
           <span class="tag">${tent ? 'к визиту' : 'записан'}</span>
         </div>
         <div class="plan-actions">
-          <button class="btn done-btn" onclick="plannedDone(${p.id}, ${c.id}, '${p.service_type}')">Визит был</button>
+          <button class="btn done-btn" onclick="plannedDone(${p.id}, ${c.id}, '${firstType}')">Визит был</button>
           <button class="btn del-btn" onclick="deletePlanned(${p.id}, ${c.id})">Удалить</button>
         </div>
-        <button class="btn msg-btn" onclick="openReminderMsg(${c.id}, '${p.service_type}')">Напомнить клиенту</button>`;
+        <button class="btn msg-btn" onclick="openReminderMsg(${c.id}, '${firstType}')">Напомнить клиенту</button>`;
       }).join('');
       html += '</div>';
     }
@@ -1056,7 +1063,7 @@ async function openClient(id) {
       html += visitsSorted.map(v => {
         const items = (v.items || []).map(it => {
           const pr = it.price ? ' · ' + Number(it.price).toLocaleString('ru-RU') + ' ₽' : '';
-          return `<div class="t">${TYPE_LABEL[it.service_type] || 'Работа'}${pr}</div>`;
+          return `<div class="t">${esc(it.title || TYPE_LABEL[it.service_type] || 'Работа')}${pr}</div>`;
         }).join('');
         const total = (v.items || []).length > 1 && v.total
           ? `<div class="m">Итого: ${Number(v.total).toLocaleString('ru-RU')} ₽</div>` : '';
@@ -1465,7 +1472,7 @@ async function submitVisit(plannedId) {
   const list = svcPickerGet('vSvcList');
   if (!list.length) { toast('Добавьте хотя бы одну услугу'); return; }
   const payload = {
-    services: list.map(x => ({ service_type: x.type, price: x.price })),
+    services: list.map(x => ({ service_type: x.type, price: x.price, title: x.title || svcTitle(x) })),
     done_at: document.getElementById('vDate').value || null,
     mileage: parseInt(document.getElementById('vKm').value.replace(/\s/g, '')) || null,
     notes: (document.getElementById('vNotes')?.value || '').trim() || null,
@@ -1666,7 +1673,7 @@ async function submitClient() {
     car_model: document.getElementById('fModel').value.trim() || null,
     car_year: numOrNull('fYear'),
     mileage: numOrNull('fKm'),
-    services: svcPickerGet('cSvcList').map(t => ({ service_type: t.type, price: t.price })),
+    services: svcPickerGet('cSvcList').map(t => ({ service_type: t.type, price: t.price, title: t.title || svcTitle(t) })),
     done_at: document.getElementById('fDate').value || null,
     price: numOrNull('fPrice'),
     remind: document.getElementById('fRemind').checked,

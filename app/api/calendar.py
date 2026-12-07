@@ -59,6 +59,7 @@ def calendar(
             "client_id": s.client_id,
             "client_name": names.get(s.client_id, "—"),
             "service_type": s.service_type.value,
+            "title": s.title,
             "price": s.price,
             "id": s.id,
         })
@@ -76,6 +77,7 @@ def calendar(
             "client_id": p.client_id,
             "client_name": names.get(p.client_id, "—"),
             "service_type": p.service_type.value,
+            "title": p.title,
             "confirmed": p.confirmed,
             "slot_note": p.slot_note,
             "id": p.id,

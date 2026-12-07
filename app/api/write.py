@@ -56,6 +56,7 @@ DEFAULT_RULES = {
 class ClientServiceIn(BaseModel):
     service_type: ServiceType
     price: Optional[int] = None
+    title: Optional[str] = None
 
 
 class NewClient(BaseModel):
@@ -110,15 +111,15 @@ def create_client(
         db.flush()
 
     # Собираем список услуг: новый формат (services[]) + совместимость с одиночным
-    selected = [(svc.service_type, svc.price) for svc in (payload.services or [])]
+    selected = [(svc.service_type, svc.price, svc.title) for svc in (payload.services or [])]
     if payload.service_type and not selected:
-        selected = [(payload.service_type, payload.price)]
+        selected = [(payload.service_type, payload.price, None)]
 
     from app.services.rules import next_due_date
 
     next_dues = []
     visit_group = str(uuid.uuid4())
-    for stype, price in selected:
+    for stype, price, stitle in selected:
         mode, km, months = DEFAULT_RULES[stype]
         db.add(
             Service(
@@ -126,6 +127,7 @@ def create_client(
                 vehicle_id=vehicle.id if vehicle else None,
                 visit_group=visit_group,
                 service_type=stype,
+                title=stitle,
                 done_at=payload.done_at or date.today(),
                 mileage=payload.mileage,
                 price=price,
@@ -214,9 +216,12 @@ def add_visit(
 
     # Сегодня и позже → планы
     if done_at >= date.today():
+        plan_group = str(uuid.uuid4())
         for svc in items:
             db.add(PlannedVisit(
                 client_id=client.id,
+                visit_group=plan_group,
+                title=svc.title,
                 service_type=svc.service_type,
                 planned_for=done_at,
                 slot_note=(payload.notes or None)[:120] if payload.notes else None,
@@ -235,6 +240,7 @@ def add_visit(
             client_id=client.id,
             vehicle_id=vehicle.id if vehicle else None,
             service_type=svc.service_type,
+            title=svc.title,
             done_at=done_at,
             mileage=payload.mileage,
             price=svc.price,
@@ -279,6 +285,7 @@ def planned_done(
             client_id=client.id,
             vehicle_id=vehicle.id if vehicle else None,
             service_type=svc.service_type,
+            title=svc.title or planned.title,
             done_at=done_at,
             mileage=payload.mileage,
             price=svc.price,
@@ -286,7 +293,11 @@ def planned_done(
         ))
     if vehicle and payload.mileage:
         vehicle.current_mileage = payload.mileage
-    db.delete(planned)
+    # удаляем все услуги этого запланированного визита (одна группа)
+    if planned.visit_group:
+        db.query(PlannedVisit).filter(PlannedVisit.visit_group == planned.visit_group).delete(synchronize_session=False)
+    else:
+        db.delete(planned)
     db.commit()
 
     next_dues = []
@@ -311,7 +322,10 @@ def delete_planned(
     client = db.get(Client, planned.client_id)
     if not client or client.owner_id != master.id:
         raise HTTPException(404, "Визит не найден")
-    db.delete(planned)
+    if planned.visit_group:
+        db.query(PlannedVisit).filter(PlannedVisit.visit_group == planned.visit_group).delete(synchronize_session=False)
+    else:
+        db.delete(planned)
     db.commit()
 
 

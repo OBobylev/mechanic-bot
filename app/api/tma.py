@@ -92,6 +92,35 @@ def home(
     return _reminders_payload(db, master.id, horizon_days=365)
 
 
+def _group_plans(plans) -> list:
+    """Объединяет услуги одного запланированного визита в одну карточку."""
+    if not plans:
+        return []
+    groups: dict = {}
+    for p in plans:
+        key = p.visit_group or f"solo-{p.id}"
+        groups.setdefault(key, []).append(p)
+    out = []
+    for key, rows in groups.items():
+        rows.sort(key=lambda x: x.id)
+        first = rows[0]
+        out.append({
+            "group": key,
+            "id": first.id,                      # id первой услуги (для «визит был»/удаления)
+            "planned_for": first.planned_for.isoformat(),
+            "slot_note": first.slot_note,
+            "notes": first.notes,
+            "confirmed": first.confirmed,
+            "items": [
+                {"id": r.id, "service_type": r.service_type.value, "title": r.title, "price": r.price}
+                for r in rows
+            ],
+            "total": sum((r.price or 0) for r in rows) or None,
+        })
+    out.sort(key=lambda x: x["planned_for"])
+    return out
+
+
 def _group_visits(services) -> list:
     """Объединяет услуги одного визита (visit_group) в одну запись истории."""
     if not services:
@@ -113,6 +142,7 @@ def _group_visits(services) -> list:
                 {
                     "id": r.id,
                     "service_type": r.service_type.value,
+                    "title": r.title,
                     "price": r.price,
                 }
                 for r in rows
@@ -171,15 +201,7 @@ def client_card(
             }
             for v in client.vehicles
         ],
-        "planned_visits": [
-            {
-                "id": p.id, "service_type": p.service_type.value,
-                "planned_for": p.planned_for.isoformat(),
-                "slot_note": p.slot_note, "notes": p.notes,
-                "price": p.price, "confirmed": p.confirmed,
-            }
-            for p in client.planned_visits
-        ],
+        "planned_visits": _group_plans(client.planned_visits),
         # услуги одного визита отдаём списком внутри группы
         "visits": _group_visits(client.services),
         "reminders": [r.model_dump(mode="json") for r in reminders],
