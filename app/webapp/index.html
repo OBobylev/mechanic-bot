@@ -329,7 +329,10 @@
 const tg = window.Telegram?.WebApp;
 const API = window.location.origin;
 
-function initData() { return tg?.initData || ''; }
+function initData() {
+  const w = window.Telegram && window.Telegram.WebApp;
+  return (w && w.initData) || (tg && tg.initData) || '';
+}
 
 async function api(path, opts = {}) {
   const res = await fetch(API + path, {
@@ -1112,15 +1115,37 @@ function humanDate(iso) {
 }
 
 // ---------- BOOT ----------
-(function boot() {
-  if (tg) { tg.ready(); tg.expand(); tg.setHeaderColor?.('#ffffff'); }
-  if (!initData()) {
+function whenTelegramReady(cb, tries = 0) {
+  // Скрипт telegram-web-app.js мог не успеть выполниться — ждём до 3 секунд.
+  if (window.Telegram && window.Telegram.WebApp) {
+    cb(window.Telegram.WebApp);
+  } else if (tries < 30) {
+    setTimeout(() => whenTelegramReady(cb, tries + 1), 100);
+  } else {
+    cb(null);
+  }
+}
+
+whenTelegramReady(function (webapp) {
+  if (webapp) { webapp.ready(); webapp.expand(); }
+  if (!webapp) {
     document.getElementById('main').innerHTML =
-      '<div class="empty"><div class="ico">🔒</div><p>Откройте приложение из Telegram-бота.</p></div>';
+      '<div class="empty"><div class="ico">📡</div><p>Не удалось загрузить Telegram.<br>Проверьте интернет и нажмите «Перезагрузить».</p>' +
+      '<button class="btn secondary" style="margin-top:14px;max-width:220px;margin-left:auto;margin-right:auto" onclick="location.reload()">Перезагрузить</button></div>';
     return;
   }
-  renderHome();
-})();
+  if (!initData()) {
+    document.getElementById('main').innerHTML =
+      '<div class="empty"><div class="ico">🔒</div><p>Нет доступа Telegram — откройте приложение через кнопку в боте (не по прямой ссылке).</p>' +
+      '<button class="btn secondary" style="margin-top:14px;max-width:220px;margin-left:auto;margin-right:auto" onclick="location.reload()">Обновить</button></div>';
+    return;
+  }
+  renderHome().catch((e) => {
+    document.getElementById('main').innerHTML =
+      '<div class="empty"><div class="ico">⚠️</div><p>Не удалось загрузить<br><small>' +
+      esc(e.message) + '</small></p><button class="btn secondary" style="margin-top:14px;max-width:220px;margin-left:auto;margin-right:auto" onclick="location.reload()">Перезагрузить</button></div>';
+  });
+});
 </script>
 </body>
 </html>
