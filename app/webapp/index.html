@@ -287,7 +287,8 @@
     gap: 2px; background: none; border: none; cursor: pointer;
     color: var(--text-3); font-size: 10.5px; font-weight: 600; font-family: inherit;
   }
-  .tab .ic { font-size: 20px; line-height: 1; }
+  .tab .ic { display: flex; width: 24px; height: 24px; line-height: 0; }
+  .tab .ic svg { width: 100%; height: 100%; }
   .tab.active { color: var(--accent); }
 
   /* Calendar */
@@ -373,10 +374,10 @@
 <button class="fab" id="fab" onclick="openAddClient()">+</button>
 
 <nav class="tabbar" id="tabbar">
-  <button class="tab active" data-tab="home" onclick="gotoTab('home')"><span class="ic">🏠</span>Главная</button>
-  <button class="tab" data-tab="clients" onclick="gotoTab('clients')"><span class="ic">👥</span>Клиенты</button>
-  <button class="tab" data-tab="calendar" onclick="gotoTab('calendar')"><span class="ic">📅</span>Календарь</button>
-  <button class="tab" data-tab="settings" onclick="gotoTab('settings')"><span class="ic">⚙️</span>Настройки</button>
+  <button class="tab active" data-tab="home" onclick="gotoTab('home')"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V21h13V9.5"/></svg></span>Главная</button>
+  <button class="tab" data-tab="clients" onclick="gotoTab('clients')"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="17.5" cy="8.5" r="2.8"/><path d="M17 14.2c2.9.3 4.5 2.6 4.5 5.3"/></svg></span>Клиенты</button>
+  <button class="tab" data-tab="calendar" onclick="gotoTab('calendar')"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="16" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></span>Календарь</button>
+  <button class="tab" data-tab="settings" onclick="gotoTab('settings')"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.4M12 18.8v2.4M4.5 4.5l1.7 1.7M17.8 17.8l1.7 1.7M2.8 12h2.4M18.8 12h2.4M4.5 19.5l1.7-1.7M17.8 6.2l1.7-1.7"/></svg></span>Настройки</button>
 </nav>
 
 <script>
@@ -469,36 +470,36 @@ async function renderHome() {
     let html = '';
 
     if (me.due_count > 0) {
-      html += `<div class="alert">🔔 Сегодня созрели ${me.due_count} ${plural(me.due_count, 'клиент', 'клиента', 'клиентов')} — напомните им о визите</div>`;
+      html += `<div class="alert">Сегодня к визиту: ${me.due_count} ${plural(me.due_count, 'клиент', 'клиента', 'клиентов')} — напомните им о визите</div>`;
     }
 
     if (!home.length) {
       main.innerHTML = `
         <div class="empty">
-          <div class="ico">🚀</div>
+          <div class="ico"></div>
           <p>Пока пусто.<br>Добавьте первого клиента — я напомню, когда придёт время.</p>
         </div>`;
       return;
     }
 
     if (due.length) {
-      html += `<div class="section-title">🔴 Созрели (${due.length})</div><div class="card">`;
+      html += `<div class="section-title">К визиту (${due.length})</div><div class="card">`;
       html += due.map(reminderRow).join('');
       html += '</div>';
     }
     if (soon.length) {
-      html += `<div class="section-title">🟡 Скоро (${soon.length})</div><div class="card">`;
+      html += `<div class="section-title">Скоро (${soon.length})</div><div class="card">`;
       html += soon.map(reminderRow).join('');
       html += '</div>';
     }
     if (later.length) {
-      html += `<div class="section-title">⚪ Позже (${later.length})</div><div class="card">`;
+      html += `<div class="section-title">Позже (${later.length})</div><div class="card">`;
       html += later.map(reminderRow).join('');
       html += '</div>';
     }
     main.innerHTML = html;
   } catch (e) {
-    main.innerHTML = `<div class="empty"><div class="ico">⚠️</div><p>Не удалось загрузить.<br><small>${esc(e.message)}</small></p><button class="btn secondary" style="margin-top:14px;max-width:220px;margin-left:auto;margin-right:auto" onclick="renderHome()">Повторить</button></div>`;
+    main.innerHTML = `<div class="empty"><div class="ico">!</div><p>Не удалось загрузить.<br><small>${esc(e.message)}</small></p><button class="btn secondary" style="margin-top:14px;max-width:220px;margin-left:auto;margin-right:auto" onclick="renderHome()">Повторить</button></div>`;
   }
 }
 
@@ -553,7 +554,7 @@ async function renderClients() {
     allClients = list;
     drawClients(allClients, me.clients_count);
   } catch (e) {
-    main.innerHTML = `<div class="empty"><div class="ico">⚠️</div><p>Не удалось загрузить<br><small>${esc(e.message)}</small></p><button class="btn secondary" style="margin-top:14px;max-width:220px;margin-left:auto;margin-right:auto" onclick="gotoTab(currentTab())">Повторить</button></div>`;
+    main.innerHTML = `<div class="empty"><div class="ico">!</div><p>Не удалось загрузить<br><small>${esc(e.message)}</small></p><button class="btn secondary" style="margin-top:14px;max-width:220px;margin-left:auto;margin-right:auto" onclick="gotoTab(currentTab())">Повторить</button></div>`;
   }
 }
 
@@ -562,13 +563,13 @@ function drawClients(list, total) {
   if (!list.length) {
     main.innerHTML = `<h2>Клиенты <span class="muted">· 0</span></h2>
       <button class="btn primary" style="margin-bottom:12px" onclick="openAddClient()">＋ Добавить клиента</button>
-      <div class="empty"><div class="ico">👥</div><p>Клиентов пока нет.<br>Добавьте первого кнопкой выше.</p></div>`;
+      <div class="empty"><p>Клиентов пока нет.<br>Добавьте первого кнопкой выше.</p></div>`;
     return;
   }
   main.innerHTML = `
     <h2>Клиенты <span class="muted">· ${total}</span></h2>
     <button class="btn primary" style="margin-bottom:12px" onclick="openAddClient()">＋ Добавить клиента</button>
-    <div class="search"><span style="color:var(--text-3)">🔍</span>
+    <div class="search"><span style="color:var(--text-3)"></span>
       <input id="q" placeholder="Поиск по имени или авто" oninput="filterClients(this.value)">
     </div>
     <div class="card" id="clientsCard">${list.map(clientRow).join('')}</div>`;
@@ -606,12 +607,10 @@ async function renderSettings() {
       <div class="section-title" style="margin-left:0">Напоминания</div>
       <div class="group">
         <div class="s-item" onclick="toggleSw(this)">
-          <div class="si-ic">🔔</div>
           <div class="si-m">Утренний дайджест<small>«Созрели N клиентов» в 9:00</small></div>
           <div class="toggle on"></div>
         </div>
         <div class="s-item" onclick="toast('Тихие часы — скоро')">
-          <div class="si-ic">🌙</div>
           <div class="si-m">Тихие часы<small>Не беспокоить с 21:00 до 8:00</small></div>
           <div class="toggle on"></div>
         </div>
@@ -621,7 +620,6 @@ async function renderSettings() {
       <button class="btn secondary" style="margin-bottom:10px" onclick="openTemplate(null)">＋ Добавить услугу</button>
       <div class="group">
         <div class="s-item" onclick="toggleTemplates()" id="tplToggle">
-          <div class="si-ic">🧩</div>
           <div class="si-m">Мои услуги<small id="tplCount">Загрузка…</small></div>
           <span class="chev" id="tplChev">›</span>
         </div>
@@ -633,21 +631,18 @@ async function renderSettings() {
       <div class="section-title" style="margin-left:0">Аккаунт</div>
       <div class="group">
         <div class="s-item">
-          <div class="si-ic">👤</div>
           <div class="si-m">${esc(me.name)}<small>${me.tg_username ? '@' + esc(me.tg_username) : 'через Telegram'}</small></div>
         </div>
         <div class="s-item">
-          <div class="si-ic">📊</div>
           <div class="si-m">Клиентов в базе<small>${me.clients_count} · созрели ${me.due_count}</small></div>
         </div>
         <div class="s-item" onclick="toast('Подписка: пилот — бесплатно')">
-          <div class="si-ic">💳</div>
           <div class="si-m">Подписка<small>Пилот — бесплатно</small></div>
         </div>
       </div>`;
     loadTemplates();
   } catch (e) {
-    main.innerHTML = `<div class="empty"><div class="ico">⚠️</div><p>Не удалось загрузить<br><small>${esc(e.message)}</small></p><button class="btn secondary" style="margin-top:14px;max-width:220px;margin-left:auto;margin-right:auto" onclick="gotoTab(currentTab())">Повторить</button></div>`;
+    main.innerHTML = `<div class="empty"><div class="ico">!</div><p>Не удалось загрузить<br><small>${esc(e.message)}</small></p><button class="btn secondary" style="margin-top:14px;max-width:220px;margin-left:auto;margin-right:auto" onclick="gotoTab(currentTab())">Повторить</button></div>`;
   }
 }
 
@@ -686,12 +681,10 @@ async function loadTemplates() {
     if (cnt) cnt.textContent = `${templates.length} услуг · активных ${active}`;
     group.innerHTML = templates.map(t => `
       <div class="s-item" onclick="openTemplate(${t.id})">
-        <div class="si-ic">${t.emoji || '🔧'}</div>
         <div class="si-m">${esc(t.title)}<small>${t.is_active ? templateRuleText(t) : 'выключено'}</small></div>
         <span class="chev">›</span>
       </div>`).join('') + `
       <div class="s-item" onclick="openTemplate(null)" style="color:var(--accent);font-weight:600">
-        <div class="si-ic">＋</div>
         <div class="si-m">Добавить услугу</div>
       </div>`;
   } catch (e) {
@@ -715,7 +708,7 @@ function openTemplate(id) {
   document.getElementById('sheetTitle').textContent = isNew ? 'Новая услуга' : 'Услуга';
   document.getElementById('sheetBody').innerHTML = `
     <div class="field-row">
-      <div class="field" style="max-width:84px"><label>Иконка</label><input id="tEmoji" maxlength="4" value="${esc(t?.emoji || '🔧')}"></div>
+      <div class="field" style="max-width:84px"><label>Иконка</label><input id="tEmoji" maxlength="4" value="${esc(t?.emoji || '')}"></div>
       <div class="field"><label>Название</label><input id="tTitle" value="${esc(t?.title || '')}" placeholder="Например, Химчистка салона"></div>
     </div>
     <div class="field"><label>Когда напоминать</label>
@@ -752,7 +745,7 @@ function closeSheet() { document.getElementById('backdrop').classList.remove('op
 async function saveTemplate(id) {
   const body = {
     title: document.getElementById('tTitle').value.trim(),
-    emoji: document.getElementById('tEmoji').value.trim() || '🔧',
+    emoji: document.getElementById('tEmoji').value.trim() || '',
     mode: document.getElementById('tMode').value,
     interval_km: parseInt(document.getElementById('tKm')?.value) || null,
     interval_months: parseInt(document.getElementById('tMonths')?.value) || null,
@@ -856,7 +849,7 @@ async function renderCalendar(view) {
 
     main.innerHTML = html;
   } catch (e) {
-    main.innerHTML = `<div class="empty"><div class="ico">⚠️</div><p>Не удалось загрузить календарь<br><small>${esc(e.message)}</small></p><button class="btn secondary" style="margin-top:14px;max-width:220px;margin-left:auto;margin-right:auto" onclick="renderCalendar()">Повторить</button></div>`;
+    main.innerHTML = `<div class="empty"><div class="ico">!</div><p>Не удалось загрузить календарь<br><small>${esc(e.message)}</small></p><button class="btn secondary" style="margin-top:14px;max-width:220px;margin-left:auto;margin-right:auto" onclick="renderCalendar()">Повторить</button></div>`;
   }
 }
 
@@ -921,7 +914,7 @@ async function openClient(id) {
           onpointerup="tgPressEnd(event, '${esc(tg)}')"
           onpointercancel="tgPressCancel()"
           onpointerleave="tgPressCancel()"
-          onclick="event.preventDefault()">✈ ${esc(c.tg_username)}</button>` : ''}
+          onclick="event.preventDefault()">${esc(c.tg_username)}</button>` : ''}
       </div>
       <div class="card info" style="margin-bottom:10px;">
         <div class="info-row"><span class="l">Авто</span><span class="v">${esc(car)}</span></div>
@@ -932,7 +925,7 @@ async function openClient(id) {
 
     // Напоминания по правилам (созревшие / ближайшие)
     if (reminders.length) {
-      html += `<div class="section-title">🔔 Напоминания по услугам (${reminders.length})</div><div class="card">`;
+      html += `<div class="section-title">Напоминания (${reminders.length})</div><div class="card">`;
       html += reminders.map(r => {
         const overdue = r.days_overdue;
         const badge = overdue >= 0
@@ -940,31 +933,31 @@ async function openClient(id) {
           : `<span class="badge soon">через ${-overdue} дн.</span>`;
         return `<div class="row" onclick="openReminderMsg(${c.id}, '${r.service_type}')">
           <div class="main"><b>${TYPE_LABEL[r.service_type] || 'Работа'}</b><span>${esc(r.due_at)}</span></div>
-          ${badge}<span class="chev">✉️</span>
+          ${badge}<span class="chev">Написать</span>
         </div>`;
       }).join('');
       html += '</div>';
     } else {
-      html += `<div class="section-title">🔔 Напоминания по услугам</div>
+      html += `<div class="section-title">Напоминания</div>
         <div class="empty" style="padding:20px;"><p>Нет активных напоминаний.<br>Добавьте визит — напомню, когда придёт время.</p></div>`;
     }
 
     if (planned.length) {
-      html += `<div class="section-title">📅 Запланированные визиты (${planned.length})</div><div class="card planned">`;
+      html += `<div class="section-title">Запланированные визиты (${planned.length})</div><div class="card planned">`;
       html += planned.map(p => {
         const tent = !p.confirmed;
         return `<div class="plan ${tent ? 'tent' : ''}">
           <div class="pi"><div class="pd">${esc(p.planned_for)}</div>
           <div class="pt">${TYPE_LABEL[p.service_type] || 'Работа'}</div>
           <div class="pm">${esc(p.slot_note || '')}</div>
-          ${p.notes ? `<div class="pm pnote">📝 ${esc(p.notes)}</div>` : ''}</div>
+          ${p.notes ? `<div class="pm pnote">${esc(p.notes)}</div>` : ''}</div>
           <span class="tag">${tent ? 'к визиту' : 'записан'}</span>
         </div>
         <div class="plan-actions">
-          <button class="btn done-btn" onclick="plannedDone(${p.id}, ${c.id}, '${p.service_type}')">✓ Визит был</button>
+          <button class="btn done-btn" onclick="plannedDone(${p.id}, ${c.id}, '${p.service_type}')">Визит был</button>
           <button class="btn del-btn" onclick="deletePlanned(${p.id}, ${c.id})">Удалить</button>
         </div>
-        <button class="btn msg-btn" onclick="openReminderMsg(${c.id}, '${p.service_type}')">✉️ Напомнить клиенту</button>`;
+        <button class="btn msg-btn" onclick="openReminderMsg(${c.id}, '${p.service_type}')">Напомнить клиенту</button>`;
       }).join('');
       html += '</div>';
     }
@@ -975,7 +968,7 @@ async function openClient(id) {
         <div class="tl"><div class="d">${esc(s.done_at)}</div>
         <div class="t">${TYPE_LABEL[s.service_type] || 'Работа'}</div>
         <div class="m">${s.mileage ? s.mileage.toLocaleString('ru-RU') + ' км' : ''}${s.price ? ' · ' + s.price.toLocaleString('ru-RU') + ' ₽' : ''}</div>
-        ${s.notes ? `<div class="m pnote">📝 ${esc(s.notes)}</div>` : ''}</div>`).join('');
+        ${s.notes ? `<div class="m pnote">${esc(s.notes)}</div>` : ''}</div>`).join('');
       html += '</div>';
     } else {
       html += `<div class="empty" style="padding:24px;"><p>Визитов пока нет</p></div>`;
@@ -986,7 +979,7 @@ async function openClient(id) {
     main.innerHTML = html;
     window.scrollTo(0, 0);
   } catch (e) {
-    main.innerHTML = `<div class="empty"><div class="ico">⚠️</div><p>Не удалось открыть клиента<br><small>${e.message}</small></p></div>`;
+    main.innerHTML = `<div class="empty"><div class="ico">!</div><p>Не удалось открыть клиента<br><small>${e.message}</small></p></div>`;
   }
 }
 
@@ -1064,7 +1057,7 @@ function phonePressStart(ev, phone) {
     el.classList.remove('pressed');
     if (navigator.vibrate) navigator.vibrate([20, 40, 20]);
     await copyText(phone);
-    toast('📞 Номер ' + phone + ' скопирован');
+    toast('Номер ' + phone + ' скопирован');
   }, 450);
   ev.preventDefault();
 }
@@ -1266,7 +1259,7 @@ let currentClientId = null;
 function serviceOptions(selected) {
   // Если шаблоны загружены — берём их каталог, иначе fallback на категории
   const list = (templates && templates.length)
-    ? templates.filter(t => t.is_active).map(t => ({ value: t.service_type, label: `${t.emoji || '🔧'} ${t.title}` }))
+    ? templates.filter(t => t.is_active).map(t => ({ value: t.service_type, label: `${t.emoji || ''} ${t.title}` }))
     : Object.entries(TYPE_LABEL).map(([k, v]) => ({ value: k, label: v }));
   const seen = new Set();
   return list.map(o => {
@@ -1375,7 +1368,7 @@ async function openReminderMsg(clientId, stype) {
       ? 'Текст скопируется, откроется чат — вставьте и отправьте.'
       : 'Текст скопируется в буфер — вставьте в SMS/WhatsApp.'}</p>
     <button class="btn primary" onclick="sendReminderMsg(${clientId}, '${stype}')">${tg ? 'Отправить в Telegram' : 'Скопировать сообщение'}</button>
-    <button class="btn secondary" style="margin-top:8px" onclick="copyReminderText()">📋 Скопировать текст</button>
+    <button class="btn secondary" style="margin-top:8px" onclick="copyReminderText()">Скопировать текст</button>
   `;
   document.getElementById('backdrop').classList.add('open');
 }
@@ -1385,7 +1378,7 @@ async function copyReminderText() {
   if (!text) { toast('Сообщение пустое'); return; }
   await copyText(text);
   if (navigator.vibrate) navigator.vibrate([20, 40, 20]);
-  toast('📋 Текст скопирован');
+  toast('Текст скопирован');
 }
 
 async function sendReminderMsg(clientId, stype) {
@@ -1402,7 +1395,7 @@ async function sendReminderMsg(clientId, stype) {
 
     if (res.action === 'copy') {
       if (navigator.vibrate) navigator.vibrate([20, 40, 20]);
-      toast('📋 Текст скопирован — вставьте в SMS/WhatsApp');
+      toast('Текст скопирован — вставьте в SMS или WhatsApp');
       closeSheet();
       return;
     }
@@ -1415,7 +1408,7 @@ async function sendReminderMsg(clientId, stype) {
       window.open('https://t.me/' + nick, '_blank');
     }
     if (navigator.vibrate) navigator.vibrate([20, 40, 20]);
-    toast('📋 Скопировано. Открыл чат — вставьте и отправьте');
+    toast('Скопировано. Чат открыт — вставьте и отправьте');
     closeSheet();
   } catch (e) {
     toast('Ошибка: ' + e.message);
@@ -1499,7 +1492,7 @@ function renderClientSvcs() {
   const opts = (templates && templates.length) ? templates : [];
   box.innerHTML = window._clientSvcs.map((v, i) => {
     const t = opts.find(x => x.service_type === v);
-    const label = t ? (t.emoji || '🔧') + ' ' + t.title : (TYPE_LABEL[v] || v);
+    const label = t ? (t.emoji || '') + ' ' + t.title : (TYPE_LABEL[v] || v);
     return `<div class="svc-chip">${esc(label)}
       <button type="button" class="svc-x" onclick="removeClientService(${i})">×</button></div>`;
   }).join('');
@@ -1579,7 +1572,7 @@ whenTelegramReady(function (webapp) {
   }
   if (!webapp) {
     document.getElementById('main').innerHTML =
-      '<div class="empty"><div class="ico">📡</div><p>Не удалось загрузить Telegram.<br>Проверьте интернет и нажмите «Перезагрузить».</p>' +
+      '<div class="empty"><div class="ico">!</div><p>Не удалось загрузить Telegram.<br>Проверьте интернет и нажмите «Перезагрузить».</p>' +
       '<button class="btn secondary" style="margin-top:14px;max-width:220px;margin-left:auto;margin-right:auto" onclick="location.reload()">Перезагрузить</button></div>';
     return;
   }
@@ -1589,14 +1582,14 @@ whenTelegramReady(function (webapp) {
       ? `platform: ${w.platform || '—'}, version: ${w.version || '—'}, initData: пусто`
       : 'Telegram.WebApp не загружен';
     document.getElementById('main').innerHTML =
-      '<div class="empty"><div class="ico">🔒</div><p>Нет доступа Telegram — откройте приложение через кнопку в боте (не по прямой ссылке).</p>' +
+      '<div class="empty"><div class="ico">!</div><p>Нет доступа Telegram — откройте приложение через кнопку в боте (не по прямой ссылке).</p>' +
       `<p style="font-size:11px;margin-top:10px;opacity:.6">${diag}</p>` +
       '<button class="btn secondary" style="margin-top:14px;max-width:220px;margin-left:auto;margin-right:auto" onclick="location.reload()">Обновить</button></div>';
     return;
   }
   renderHome().catch((e) => {
     document.getElementById('main').innerHTML =
-      '<div class="empty"><div class="ico">⚠️</div><p>Не удалось загрузить<br><small>' +
+      '<div class="empty"><div class="ico">!</div><p>Не удалось загрузить<br><small>' +
       esc(e.message) + '</small></p><button class="btn secondary" style="margin-top:14px;max-width:220px;margin-left:auto;margin-right:auto" onclick="location.reload()">Перезагрузить</button></div>';
   });
 });
