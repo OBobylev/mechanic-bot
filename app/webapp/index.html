@@ -78,6 +78,12 @@
   }
   .badge.due { background: var(--red-soft); color: var(--red); }
   .badge.soon { background: var(--amber-soft); color: var(--amber); }
+  .write-btn {
+    font-size: 11px; font-weight: 600; padding: 4px 10px;
+    background: transparent; color: var(--text-2);
+    border: 1px solid rgba(128,128,128,.35);
+  }
+  .write-btn:active { background: var(--card-2); }
   .badge.ok { background: var(--green-soft); color: var(--green); }
   .chev { color: var(--text-3); font-size: 18px; }
   .empty {
@@ -562,13 +568,13 @@ function drawClients(list, total) {
   const main = document.getElementById('main');
   if (!list.length) {
     main.innerHTML = `<h2>Клиенты <span class="muted">· 0</span></h2>
-      <button class="btn primary" style="margin-bottom:12px" onclick="openAddClient()">＋ Добавить клиента</button>
+      <button class="btn primary" style="margin-bottom:12px" onclick="openAddClient()">Добавить клиента</button>
       <div class="empty"><p>Клиентов пока нет.<br>Добавьте первого кнопкой выше.</p></div>`;
     return;
   }
   main.innerHTML = `
     <h2>Клиенты <span class="muted">· ${total}</span></h2>
-    <button class="btn primary" style="margin-bottom:12px" onclick="openAddClient()">＋ Добавить клиента</button>
+    <button class="btn primary" style="margin-bottom:12px" onclick="openAddClient()">Добавить клиента</button>
     <div class="search"><span style="color:var(--text-3)"></span>
       <input id="q" placeholder="Поиск по имени или авто" oninput="filterClients(this.value)">
     </div>
@@ -617,14 +623,14 @@ async function renderSettings() {
       </div>
 
       <div class="section-title" style="margin-left:0">Услуги и напоминания</div>
-      <button class="btn secondary" style="margin-bottom:10px" onclick="openTemplate(null)">＋ Добавить услугу</button>
+      <button class="btn secondary" style="margin-bottom:10px" onclick="openTemplate(null)">Добавить услугу</button>
       <div class="group">
         <div class="s-item" onclick="toggleTemplates()" id="tplToggle">
           <div class="si-m">Мои услуги<small id="tplCount">Загрузка…</small></div>
           <span class="chev" id="tplChev">›</span>
         </div>
       </div>
-      <div class="group hidden" id="tplGroup" style="margin-top:-8px">
+      <div class="group hidden" id="tplGroup" style="margin-top:-8px;border:1px solid var(--border)">
         <div class="s-item"><div class="si-m">Загрузка…</div></div>
       </div>
 
@@ -708,7 +714,6 @@ function openTemplate(id) {
   document.getElementById('sheetTitle').textContent = isNew ? 'Новая услуга' : 'Услуга';
   document.getElementById('sheetBody').innerHTML = `
     <div class="field-row">
-      <div class="field" style="max-width:84px"><label>Иконка</label><input id="tEmoji" maxlength="4" value="${esc(t?.emoji || '')}"></div>
       <div class="field"><label>Название</label><input id="tTitle" value="${esc(t?.title || '')}" placeholder="Например, Химчистка салона"></div>
     </div>
     <div class="field"><label>Когда напоминать</label>
@@ -745,7 +750,6 @@ function closeSheet() { document.getElementById('backdrop').classList.remove('op
 async function saveTemplate(id) {
   const body = {
     title: document.getElementById('tTitle').value.trim(),
-    emoji: document.getElementById('tEmoji').value.trim() || '',
     mode: document.getElementById('tMode').value,
     interval_km: parseInt(document.getElementById('tKm')?.value) || null,
     interval_months: parseInt(document.getElementById('tMonths')?.value) || null,
@@ -889,7 +893,7 @@ async function openClient(id) {
     const vehicle = c.vehicles?.[0];
     const car = vehicle ? [vehicle.make, vehicle.model, vehicle.year].filter(Boolean).join(' ') : '—';
     const planned = c.planned_visits || [];
-    const services = c.services || [];
+    const visits = c.visits || [];
     const reminders = c.reminders || [];
     const tg = (c.tg_username || '').replace(/^@/, '');
 
@@ -919,7 +923,7 @@ async function openClient(id) {
       <div class="card info" style="margin-bottom:10px;">
         <div class="info-row"><span class="l">Авто</span><span class="v">${esc(car)}</span></div>
         <div class="info-row"><span class="l">Пробег</span><span class="v">${vehicle?.current_mileage ? vehicle.current_mileage.toLocaleString('ru-RU') + ' км' : '—'}</span></div>
-        <div class="info-row"><span class="l">Визитов</span><span class="v">${services.length}</span></div>
+        <div class="info-row"><span class="l">Визитов</span><span class="v">${visits.length}</span></div>
         ${c.notes ? `<div class="info-row"><span class="l">Заметка</span><span class="v">${esc(c.notes)}</span></div>` : ''}
       </div>`;
 
@@ -933,7 +937,7 @@ async function openClient(id) {
           : `<span class="badge soon">через ${-overdue} дн.</span>`;
         return `<div class="row" onclick="openReminderMsg(${c.id}, '${r.service_type}')">
           <div class="main"><b>${TYPE_LABEL[r.service_type] || 'Работа'}</b><span>${esc(r.due_at)}</span></div>
-          ${badge}<span class="chev">Написать</span>
+          <span class="badge soon write-btn">Написать</span>
         </div>`;
       }).join('');
       html += '</div>';
@@ -949,7 +953,7 @@ async function openClient(id) {
         return `<div class="plan ${tent ? 'tent' : ''}">
           <div class="pi"><div class="pd">${esc(p.planned_for)}</div>
           <div class="pt">${TYPE_LABEL[p.service_type] || 'Работа'}</div>
-          <div class="pm">${esc(p.slot_note || '')}</div>
+          <div class="pm">${esc(p.slot_note || '')}${p.price ? ' · ' + Number(p.price).toLocaleString('ru-RU') + ' ₽' : ''}</div>
           ${p.notes ? `<div class="pm pnote">${esc(p.notes)}</div>` : ''}</div>
           <span class="tag">${tent ? 'к визиту' : 'записан'}</span>
         </div>
@@ -962,19 +966,26 @@ async function openClient(id) {
       html += '</div>';
     }
 
-    if (services.length) {
+    if (visits.length) {
       html += `<div class="section-title">История визитов</div><div class="card timeline">`;
-      html += services.map(s => `
-        <div class="tl"><div class="d">${esc(s.done_at)}</div>
-        <div class="t">${TYPE_LABEL[s.service_type] || 'Работа'}</div>
-        <div class="m">${s.mileage ? s.mileage.toLocaleString('ru-RU') + ' км' : ''}${s.price ? ' · ' + s.price.toLocaleString('ru-RU') + ' ₽' : ''}</div>
-        ${s.notes ? `<div class="m pnote">${esc(s.notes)}</div>` : ''}</div>`).join('');
+      html += visits.map(v => {
+        const items = (v.items || []).map(it => {
+          const pr = it.price ? ' · ' + Number(it.price).toLocaleString('ru-RU') + ' ₽' : '';
+          return `<div class="t">${TYPE_LABEL[it.service_type] || 'Работа'}${pr}</div>`;
+        }).join('');
+        const total = (v.items || []).length > 1 && v.total
+          ? `<div class="m">Итого: ${Number(v.total).toLocaleString('ru-RU')} ₽</div>` : '';
+        return `<div class="tl"><div class="d">${esc(v.done_at)}</div>
+          ${items}${total}
+          ${v.mileage ? `<div class="m">${Number(v.mileage).toLocaleString('ru-RU')} км</div>` : ''}
+          ${v.notes ? `<div class="m pnote">${esc(v.notes)}</div>` : ''}</div>`;
+      }).join('');
       html += '</div>';
     } else {
       html += `<div class="empty" style="padding:24px;"><p>Визитов пока нет</p></div>`;
     }
 
-    html += `<button class="btn primary" style="margin-top:16px" onclick="openAddVisit(${c.id})">＋ Добавить визит</button>`;
+    html += `<button class="btn primary" style="margin-top:16px" onclick="openAddVisit(${c.id})">Добавить визит</button>`;
 
     main.innerHTML = html;
     window.scrollTo(0, 0);
@@ -1172,6 +1183,10 @@ function svcPickerRender(listId) {
 }
 
 function svcPickerOpen(listId) {
+  // Запоминаем текущее содержимое шторки (это форма визита/клиента),
+  // чтобы вернуть его после «Готово».
+  window._sheetBackdrop = document.getElementById('sheetBody').innerHTML;
+  window._sheetTitleBack = document.getElementById('sheetTitle').textContent;
   const items = window._pickers[listId] || [];
   const selected = items.map(x => x.type);
   const list = (templates && templates.length)
@@ -1190,8 +1205,22 @@ function svcPickerOpen(listId) {
   document.getElementById('sheetTitle').textContent = 'Выберите услуги';
   document.getElementById('sheetBody').innerHTML = `
     <div class="picker-list">${rows || '<div class="svc-empty">Каталог услуг пуст</div>'}</div>
-    <button class="btn primary" style="margin-top:12px" onclick="closeSheet()">Готово</button>`;
+    <button class="btn primary" style="margin-top:12px" onclick="svcPickerDone('${listId}')">Готово</button>`;
   document.getElementById('backdrop').classList.add('open');
+}
+
+// Закрыть список услуг и вернуть форму, из которой его открыли.
+function svcPickerDone(listId) {
+  const body = document.getElementById('sheetBody');
+  const title = document.getElementById('sheetTitle');
+  if (window._sheetBackdrop != null) {
+    body.innerHTML = window._sheetBackdrop;
+    title.textContent = window._sheetTitleBack || '';
+    window._sheetBackdrop = null;
+    svcPickerRender(listId);
+  } else {
+    closeSheet();
+  }
 }
 
 function svcPickerToggle(listId, type, el) {
@@ -1210,6 +1239,10 @@ function svcPickerToggle(listId, type, el) {
 
 // Карточка услуги: правка цены конкретно для этого визита
 function svcPickerEdit(listId, index) {
+  if (window._sheetBackdrop == null) {
+    window._sheetBackdrop = document.getElementById('sheetBody').innerHTML;
+    window._sheetTitleBack = document.getElementById('sheetTitle').textContent;
+  }
   const items = window._pickers[listId] || [];
   const it = items[index];
   if (!it) return;
@@ -1235,8 +1268,7 @@ function svcPickerSavePrice(listId, index) {
   const val = raw ? parseInt(raw, 10) : null;
   it.price = Number.isFinite(val) ? val : null;
   it.edited = true;   // цена задана/изменена вручную → ставим *
-  svcPickerRender(listId);
-  closeSheet();
+  svcPickerDone(listId);   // вернуть исходную форму
 }
 
 function svcPickerRemove(listId, i) {

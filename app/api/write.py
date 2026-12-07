@@ -1,4 +1,5 @@
 """Создание клиента и визита из Mini App + админский seed."""
+import uuid
 import os
 from datetime import date
 from typing import List, Optional
@@ -116,12 +117,14 @@ def create_client(
     from app.services.rules import next_due_date
 
     next_dues = []
+    visit_group = str(uuid.uuid4())
     for stype, price in selected:
         mode, km, months = DEFAULT_RULES[stype]
         db.add(
             Service(
                 client_id=client.id,
                 vehicle_id=vehicle.id if vehicle else None,
+                visit_group=visit_group,
                 service_type=stype,
                 done_at=payload.done_at or date.today(),
                 mileage=payload.mileage,
@@ -218,14 +221,17 @@ def add_visit(
                 planned_for=done_at,
                 slot_note=(payload.notes or None)[:120] if payload.notes else None,
                 notes=payload.notes or None,
+                price=svc.price,
                 confirmed=False,
             ))
         db.commit()
         return {"ok": True, "planned": True, "next_due": None}
 
-    # Прошедшая дата → факты
+    # Прошедшая дата → факты (все услуги одного запроса = один визит)
+    visit_group = str(uuid.uuid4())
     for svc in items:
         db.add(Service(
+            visit_group=visit_group,
             client_id=client.id,
             vehicle_id=vehicle.id if vehicle else None,
             service_type=svc.service_type,
@@ -266,8 +272,10 @@ def planned_done(
     done_at = payload.done_at or date.today()
     items = payload.items()
 
+    visit_group = str(uuid.uuid4())
     for svc in items:
         db.add(Service(
+            visit_group=visit_group,
             client_id=client.id,
             vehicle_id=vehicle.id if vehicle else None,
             service_type=svc.service_type,

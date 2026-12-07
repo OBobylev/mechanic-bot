@@ -142,6 +142,7 @@ class PlannedVisit(Base):
     planned_for: Mapped[date] = mapped_column(Date)
     slot_note: Mapped[Optional[str]] = mapped_column(String(120), default=None)
     notes: Mapped[Optional[str]] = mapped_column(Text, default=None)
+    price: Mapped[Optional[int]] = mapped_column(Integer, default=None)
     confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
 
     client: Mapped["Client"] = relationship(back_populates="planned_visits")
@@ -160,6 +161,8 @@ class Service(Base):
     mileage: Mapped[Optional[int]] = mapped_column(Integer, default=None)
     price: Mapped[Optional[int]] = mapped_column(Integer, default=None)
     notes: Mapped[Optional[str]] = mapped_column(Text, default=None)
+    # визит может содержать несколько услуг — объединяем их одним id
+    visit_group: Mapped[Optional[str]] = mapped_column(String(36), default=None, index=True)
 
     client: Mapped["Client"] = relationship(back_populates="services")
 

@@ -25,6 +25,8 @@ _ENUM_TEXT_COLUMNS = [
 _NEW_COLUMNS = [
     ("clients", "is_demo", "BOOLEAN DEFAULT FALSE"),
     ("planned_visits", "notes", "TEXT"),
+    ("services", "visit_group", "VARCHAR(36)"),
+    ("planned_visits", "price", "INTEGER"),
 ]
 
 

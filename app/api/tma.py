@@ -92,6 +92,37 @@ def home(
     return _reminders_payload(db, master.id, horizon_days=365)
 
 
+def _group_visits(services) -> list:
+    """Объединяет услуги одного визита (visit_group) в одну запись истории."""
+    if not services:
+        return []
+    groups: dict = {}
+    for s in services:
+        key = s.visit_group or f"solo-{s.id}"
+        groups.setdefault(key, []).append(s)
+    out = []
+    for key, rows in groups.items():
+        rows.sort(key=lambda x: x.id)
+        first = rows[0]
+        out.append({
+            "group": key,
+            "done_at": first.done_at.isoformat(),
+            "mileage": first.mileage,
+            "notes": first.notes,
+            "items": [
+                {
+                    "id": r.id,
+                    "service_type": r.service_type.value,
+                    "price": r.price,
+                }
+                for r in rows
+            ],
+            "total": sum((r.price or 0) for r in rows) or None,
+        })
+    out.sort(key=lambda x: x["done_at"], reverse=True)
+    return out
+
+
 @router.get("/my-clients")
 def my_clients(
     db: Session = Depends(get_db),
@@ -144,18 +175,13 @@ def client_card(
             {
                 "id": p.id, "service_type": p.service_type.value,
                 "planned_for": p.planned_for.isoformat(),
-                "slot_note": p.slot_note, "notes": p.notes, "confirmed": p.confirmed,
+                "slot_note": p.slot_note, "notes": p.notes,
+                "price": p.price, "confirmed": p.confirmed,
             }
             for p in client.planned_visits
         ],
-        "services": [
-            {
-                "id": s.id, "service_type": s.service_type.value,
-                "done_at": s.done_at.isoformat(), "mileage": s.mileage,
-                "price": s.price, "notes": s.notes,
-            }
-            for s in client.services
-        ],
+        # услуги одного визита отдаём списком внутри группы
+        "visits": _group_visits(client.services),
         "reminders": [r.model_dump(mode="json") for r in reminders],
     }
 
