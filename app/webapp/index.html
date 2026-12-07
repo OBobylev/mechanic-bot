@@ -92,6 +92,11 @@
   .empty p { margin: 0; font-size: 14px; line-height: 1.5; }
   .hidden { display: none !important; }
   .loading { padding: 60px 20px; text-align: center; color: var(--text-2); }
+  .slow-note {
+    position: fixed; left: 50%; top: 12px; transform: translateX(-50%);
+    background: #2b3a48; color: #fff; font-size: 12.5px; padding: 8px 14px;
+    border-radius: 10px; z-index: 200;
+  }
   .spinner {
     width: 26px; height: 26px; border: 3px solid var(--border);
     border-top-color: var(--accent); border-radius: 50%; margin: 0 auto 12px;
@@ -403,14 +408,24 @@ const API = window.location.origin;
 
 
 async function api(path, opts = {}) {
-  const res = await fetch(API + path, {
-    ...opts,
-    headers: {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 120000); // 2 мин: Render может долго просыпаться
+  let res;
+  try {
+    res = await fetch(API + path, {
+      ...opts,
+      signal: ctrl.signal,
+      headers: {
       'Authorization': 'tma ' + initData(),
       'Content-Type': 'application/json',
-      ...(opts.headers || {}),
-    },
-  });
+        ...(opts.headers || {}),
+      },
+    });
+  } catch (e) {
+    clearTimeout(timer);
+    throw new Error(e.name === 'AbortError' ? 'Сервер долго не отвечает — попробуйте ещё раз' : 'Нет связи с сервером');
+  }
+  clearTimeout(timer);
   if (!res.ok) {
     let msg = 'Ошибка ' + res.status;
     if (res.status === 401) msg = 'Сессия устарела — закройте и откройте приложение снова.';
@@ -426,6 +441,44 @@ async function api(path, opts = {}) {
     throw err;
   }
   return res.status === 204 ? null : res.json();
+}
+
+// ---- локальный кэш, чтобы показывать данные мгновенно (Render free просыпается долго) ----
+function cacheSet(key, data) {
+  try { localStorage.setItem('mc:' + key, JSON.stringify({ t: Date.now(), v: data })); } catch (e) {}
+}
+function cacheGet(key) {
+  try {
+    const raw = localStorage.getItem('mc:' + key);
+    if (!raw) return null;
+    return JSON.parse(raw).v;
+  } catch (e) { return null; }
+}
+
+// Запрос с быстрым показом кэша: cb(cached, false) сразу, cb(fresh, true) когда сервер ответит.
+async function apiCached(path, cb) {
+  const cached = cacheGet(path);
+  if (cached && cb) { try { cb(cached, false); } catch (e) {} }
+  const fresh = await api(path);
+  cacheSet(path, fresh);
+  if (cb) cb(fresh, true);
+  return fresh;
+}
+
+// Плашка «сервер просыпается», если ответ идёт дольше 2.5 с
+function slowNotice() {
+  const el = document.createElement('div');
+  el.id = 'slow-note';
+  el.className = 'slow-note';
+  el.textContent = 'Сервер просыпается, подождите…';
+  document.body.appendChild(el);
+  return () => el.remove();
+}
+
+async function apiWithNotice(path) {
+  const t = setTimeout(slowNotice, 2500);
+  try { return await api(path); }
+  finally { clearTimeout(t); document.getElementById('slow-note')?.remove(); }
 }
 
 function localISO(d) {
@@ -468,50 +521,53 @@ function setHeader(name, sub) {
 }
 
 // ---------- HOME ----------
+function drawHome(me, home) {
+  const main = document.getElementById('main');
+  setHeader(me.name, me.tg_username ? '@' + me.tg_username : 'мастер');
+
+  const due = home.filter(r => r.days_overdue >= 0);
+  const soon = home.filter(r => r.days_overdue < 0 && r.days_overdue >= -60);
+  const later = home.filter(r => r.days_overdue < -60);
+  let html = '';
+
+  if (me.due_count > 0) {
+    html += `<div class="alert">Сегодня к визиту: ${me.due_count} ${plural(me.due_count, 'клиент', 'клиента', 'клиентов')} — напомните им о визите</div>`;
+  }
+
+  if (!home.length) {
+    main.innerHTML = `<div class="empty"><p>Пока пусто.<br>Добавьте первого клиента — я напомню, когда придёт время.</p></div>`;
+    return;
+  }
+
+  if (due.length) html += `<div class="section-title">К визиту (${due.length})</div><div class="card">${due.map(reminderRow).join('')}</div>`;
+  if (soon.length) html += `<div class="section-title">Скоро (${soon.length})</div><div class="card">${soon.map(reminderRow).join('')}</div>`;
+  if (later.length) html += `<div class="section-title">Позже (${later.length})</div><div class="card">${later.map(reminderRow).join('')}</div>`;
+  main.innerHTML = html;
+}
+
 async function renderHome() {
   setActiveTab('home');
   const main = document.getElementById('main');
   document.getElementById('fab').style.display = 'flex';
-  main.innerHTML = '<div class="loading"><div class="spinner"></div>Загружаю данные…</div>';
+
+  const cachedMe = cacheGet('/api/me');
+  const cachedHome = cacheGet('/api/home');
+  // Мгновенно показываем последние данные (если есть)
+  if (cachedMe && cachedHome) drawHome(cachedMe, cachedHome);
+  else main.innerHTML = '<div class="loading"><div class="spinner"></div>Загружаю данные…</div>';
+
   try {
-    const [me, home] = await Promise.all([api('/api/me'), api('/api/home')]);
-    setHeader(me.name, me.tg_username ? '@' + me.tg_username : 'мастер');
-
-    const due = home.filter(r => r.days_overdue >= 0);
-    const soon = home.filter(r => r.days_overdue < 0 && r.days_overdue >= -60);
-    const later = home.filter(r => r.days_overdue < -60);
-    let html = '';
-
-    if (me.due_count > 0) {
-      html += `<div class="alert">Сегодня к визиту: ${me.due_count} ${plural(me.due_count, 'клиент', 'клиента', 'клиентов')} — напомните им о визите</div>`;
-    }
-
-    if (!home.length) {
-      main.innerHTML = `
-        <div class="empty">
-          <div class="ico"></div>
-          <p>Пока пусто.<br>Добавьте первого клиента — я напомню, когда придёт время.</p>
-        </div>`;
-      return;
-    }
-
-    if (due.length) {
-      html += `<div class="section-title">К визиту (${due.length})</div><div class="card">`;
-      html += due.map(reminderRow).join('');
-      html += '</div>';
-    }
-    if (soon.length) {
-      html += `<div class="section-title">Скоро (${soon.length})</div><div class="card">`;
-      html += soon.map(reminderRow).join('');
-      html += '</div>';
-    }
-    if (later.length) {
-      html += `<div class="section-title">Позже (${later.length})</div><div class="card">`;
-      html += later.map(reminderRow).join('');
-      html += '</div>';
-    }
-    main.innerHTML = html;
+    const stop = setTimeout(slowNotice, 2500);
+    const [me, home] = await Promise.all([
+      api('/api/me').then(v => { cacheSet('/api/me', v); return v; }),
+      api('/api/home').then(v => { cacheSet('/api/home', v); return v; }),
+    ]);
+    clearTimeout(stop);
+    document.getElementById('slow-note')?.remove();
+    drawHome(me, home);
   } catch (e) {
+    document.getElementById('slow-note')?.remove();
+    if (cachedMe && cachedHome) return; // уже показали кэш — не пугаем ошибкой
     main.innerHTML = `<div class="empty"><div class="ico">!</div><p>Не удалось загрузить.<br><small>${esc(e.message)}</small></p><button class="btn secondary" style="margin-top:14px;max-width:220px;margin-left:auto;margin-right:auto" onclick="renderHome()">Повторить</button></div>`;
   }
 }
@@ -560,13 +616,30 @@ async function renderClients() {
   setActiveTab('clients');
   const main = document.getElementById('main');
   document.getElementById('fab').style.display = 'none';
-  main.innerHTML = '<div class="loading"><div class="spinner"></div>Загружаю клиентов…</div>';
+
+  const cachedMe = cacheGet('/api/me');
+  const cachedList = cacheGet('/api/my-clients');
+  if (cachedMe && cachedList) {
+    setHeader(cachedMe.name, cachedMe.tg_username ? '@' + cachedMe.tg_username : 'мастер');
+    allClients = cachedList;
+    drawClients(cachedList, cachedMe.clients_count ?? cachedList.length);
+  } else {
+    main.innerHTML = '<div class="loading"><div class="spinner"></div>Загружаю клиентов…</div>';
+  }
   try {
-    const [me, list] = await Promise.all([api('/api/me'), api('/api/my-clients')]);
+    const stop = setTimeout(slowNotice, 2500);
+    const [me, list] = await Promise.all([
+      api('/api/me').then(v => { cacheSet('/api/me', v); return v; }),
+      api('/api/my-clients').then(v => { cacheSet('/api/my-clients', v); return v; }),
+    ]);
+    clearTimeout(stop);
+    document.getElementById('slow-note')?.remove();
     setHeader(me.name, me.tg_username ? '@' + me.tg_username : 'мастер');
     allClients = list;
     drawClients(allClients, me.clients_count);
   } catch (e) {
+    document.getElementById('slow-note')?.remove();
+    if (cachedMe && cachedList) return; // кэш уже показан
     main.innerHTML = `<div class="empty"><div class="ico">!</div><p>Не удалось загрузить<br><small>${esc(e.message)}</small></p><button class="btn secondary" style="margin-top:14px;max-width:220px;margin-left:auto;margin-right:auto" onclick="gotoTab(currentTab())">Повторить</button></div>`;
   }
 }
