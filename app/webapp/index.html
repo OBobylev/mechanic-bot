@@ -107,6 +107,12 @@
     display: flex; align-items: center; justify-content: center; font-family: inherit;
   }
   .icon-btn:active { transform: scale(.94); }
+  .edit-btn {
+    padding: 7px 12px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--card-2); color: var(--accent); font-size: 13px; font-weight: 600;
+    cursor: pointer; font-family: inherit;
+  }
+  .edit-btn:active { transform: scale(.96); }
   .hero { text-align: center; padding: 18px 0 10px; }
   .hero .big {
     width: 64px; height: 64px; border-radius: 50%; margin: 0 auto 10px;
@@ -579,8 +585,17 @@ async function renderSettings() {
       </div>
 
       <div class="section-title" style="margin-left:0">Услуги и напоминания</div>
-      <div class="group" id="tplGroup"><div class="s-item"><div class="si-m">Загрузка…</div></div></div>
-      <button class="btn secondary" onclick="openTemplate(null)">＋ Добавить услугу</button>
+      <button class="btn secondary" style="margin-bottom:10px" onclick="openTemplate(null)">＋ Добавить услугу</button>
+      <div class="group">
+        <div class="s-item" onclick="toggleTemplates()" id="tplToggle">
+          <div class="si-ic">🧩</div>
+          <div class="si-m">Мои услуги<small id="tplCount">Загрузка…</small></div>
+          <span class="chev" id="tplChev">›</span>
+        </div>
+      </div>
+      <div class="group hidden" id="tplGroup" style="margin-top:-8px">
+        <div class="s-item"><div class="si-m">Загрузка…</div></div>
+      </div>
 
       <div class="section-title" style="margin-left:0">Аккаунт</div>
       <div class="group">
@@ -633,15 +648,30 @@ async function loadTemplates() {
   if (!group) return;
   try {
     templates = await api('/api/templates');
+    const active = templates.filter(t => t.is_active).length;
+    const cnt = document.getElementById('tplCount');
+    if (cnt) cnt.textContent = `${templates.length} услуг · активных ${active}`;
     group.innerHTML = templates.map(t => `
       <div class="s-item" onclick="openTemplate(${t.id})">
         <div class="si-ic">${t.emoji || '🔧'}</div>
         <div class="si-m">${esc(t.title)}<small>${t.is_active ? templateRuleText(t) : 'выключено'}</small></div>
         <span class="chev">›</span>
-      </div>`).join('');
+      </div>`).join('') + `
+      <div class="s-item" onclick="openTemplate(null)" style="color:var(--accent);font-weight:600">
+        <div class="si-ic">＋</div>
+        <div class="si-m">Добавить услугу</div>
+      </div>`;
   } catch (e) {
     group.innerHTML = `<div class="s-item"><div class="si-m">Не загрузилось<small>${esc(e.message)}</small></div></div>`;
   }
+}
+
+function toggleTemplates() {
+  const group = document.getElementById('tplGroup');
+  const chev = document.getElementById('tplChev');
+  if (!group) return;
+  const open = group.classList.toggle('hidden') === false;
+  if (chev) chev.style.transform = open ? 'rotate(90deg)' : '';
 }
 
 function openTemplate(id) {
@@ -847,7 +877,7 @@ async function openClient(id) {
     let html = `
       <div class="hero-top">
         <button class="back" onclick="renderClients()">‹ Назад</button>
-        <button class="icon-btn" onclick="openEditClient(${c.id})" title="Изменить данные">✏️</button>
+        <button class="edit-btn" onclick="openEditClient(${c.id})" title="Изменить данные">Редактировать</button>
       </div>
       <div class="hero">
         <div class="big" style="background:${colorFor(c.id)}">${initials(c.name)}</div>
