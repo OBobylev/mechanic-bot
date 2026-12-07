@@ -323,6 +323,7 @@
   .cal-ev-body { flex: 1; min-width: 0; }
   .cal-ev-body b { display: block; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cal-ev-body span { font-size: 12px; color: var(--text-2); }
+  .cal-ev-body .cal-ev-sub { display: block; }
   .cal-ev-tag { font-size: 11px; font-weight: 700; white-space: nowrap; }
   .cal-list { display: flex; flex-direction: column; gap: 14px; }
   .cal-group-date { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; color: var(--text-2); margin-bottom: 6px; }
@@ -582,7 +583,7 @@ function plural(n, one, few, many) {
 }
 
 function reminderRow(r) {
-  const label = TYPE_LABEL[r.service_type] || 'Работа';
+  const label = r.title || TYPE_LABEL[r.service_type] || 'Работа';
   const d = r.days_overdue;
   const badge = d >= 0
     ? `<span class="badge due">${d === 0 ? 'сегодня' : d + ' дн. назад'}</span>`
@@ -942,14 +943,18 @@ async function renderCalendar(view) {
 }
 
 function calendarEvent(e) {
-  const label = e.title || TYPE_LABEL[e.service_type] || 'Работа';
+  const items = (e.items && e.items.length) ? e.items : [{ service_type: e.service_type, title: e.title }];
+  const labels = items.map(it => esc(it.title || TYPE_LABEL[it.service_type] || 'Работа'));
   const kind = e.type === 'past' ? 'past' : e.type === 'planned' ? 'planned' : 'reminder';
   const tag = e.type === 'past' ? 'был' : e.type === 'planned' ? 'план' : 'напомнить';
   const color = e.type === 'past' ? 'var(--text-2)' : e.type === 'planned' ? 'var(--green)' : 'var(--amber)';
+  const list = labels.length > 1
+    ? labels.map(l => `<span class="cal-ev-sub">${l}</span>`).join('')
+    : `<span>${labels[0] || ''}</span>`;
   return `<div class="cal-ev ${kind}" onclick="openClient(${e.client_id})">
     <div class="cal-ev-body">
       <b>${esc(e.client_name)}</b>
-      <span>${label}</span>
+      ${list}
     </div>
     <span class="cal-ev-tag" style="color:${color}">${tag}</span>
   </div>`;
@@ -1020,7 +1025,7 @@ async function openClient(id) {
           ? `<span class="badge due">${overdue === 0 ? 'сегодня' : overdue + ' дн. назад'}</span>`
           : `<span class="badge soon">через ${-overdue} дн.</span>`;
         return `<div class="row" onclick="openReminderMsg(${c.id}, '${r.service_type}')">
-          <div class="main"><b>${TYPE_LABEL[r.service_type] || 'Работа'}</b><span>${fmtDate(r.due_at)}</span></div>
+          <div class="main"><b>${esc(r.title || TYPE_LABEL[r.service_type] || 'Работа')}</b><span>${fmtDate(r.due_at)}</span></div>
           <span class="badge soon write-btn">Написать</span>
         </div>`;
       }).join('');

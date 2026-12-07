@@ -47,6 +47,11 @@ def current_master(
 def _reminders_payload(db: Session, owner_id: int, horizon_days: int = 30) -> List[ReminderWithClient]:
     rows = due_reminders(db, owner_id=owner_id, horizon_days=horizon_days)
     today = date.today()
+    # названия услуг по типам (для показа вместо категорий)
+    from app.db.models import ServiceTemplate
+    titles = {}
+    for t in db.query(ServiceTemplate).filter_by(owner_id=owner_id).order_by(ServiceTemplate.sort_order):
+        titles.setdefault(t.service_type, t.title)
     return [
         ReminderWithClient(
             id=r.id,
@@ -57,6 +62,7 @@ def _reminders_payload(db: Session, owner_id: int, horizon_days: int = 30) -> Li
             sent_at=r.sent_at,
             client_name=c.name,
             service_type=st,
+            title=titles.get(st) if st else None,
             days_overdue=(today - r.due_at).days,
         )
         for r, c, st in rows

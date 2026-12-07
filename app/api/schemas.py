@@ -99,6 +99,7 @@ class ReminderOut(ORMModel):
 class ReminderWithClient(ReminderOut):
     client_name: str
     service_type: Optional[ServiceType] = None
+    title: Optional[str] = None
     days_overdue: int = 0
 
 

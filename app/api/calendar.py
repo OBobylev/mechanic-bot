@@ -23,6 +23,14 @@ def _range(anchor: date, view: str) -> tuple[date, date]:
     return start, nxt - timedelta(days=1)
 
 
+def _titles_by_type(db, owner_id):
+    from app.db.models import ServiceTemplate
+    out = {}
+    for t in db.query(ServiceTemplate).filter_by(owner_id=owner_id).order_by(ServiceTemplate.sort_order):
+        out.setdefault(t.service_type, t.title)
+    return out
+
+
 @router.get("/calendar")
 def calendar(
     view: str = Query("week", pattern="^(week|month)$"),
@@ -45,46 +53,57 @@ def calendar(
 
     events: List[dict] = []
 
-    # Факты — только состоявшиеся визиты (дата не в будущем).
-    # Даже если по ошибке в services попала будущая дата, в календаре не покажем её как «был».
-    for s in (
+    def _group(rows, date_attr, type_):
+        """Группирует строки одного визита (visit_group) в одно событие."""
+        groups: dict = {}
+        for r in rows:
+            key = getattr(r, "visit_group", None) or f"solo-{r.id}"
+            groups.setdefault(key, []).append(r)
+        out = []
+        for key, items in groups.items():
+            items.sort(key=lambda x: x.id)
+            first = items[0]
+            out.append({
+                "type": type_,
+                "date": getattr(first, date_attr).isoformat(),
+                "client_id": first.client_id,
+                "client_name": names.get(first.client_id, "—"),
+                "id": first.id,
+                "confirmed": getattr(first, "confirmed", None),
+                "slot_note": getattr(first, "slot_note", None),
+                "total": sum((x.price or 0) for x in items) or None,
+                "items": [
+                    {
+                        "service_type": x.service_type.value,
+                        "title": getattr(x, "title", None),
+                        "price": getattr(x, "price", None),
+                    }
+                    for x in items
+                ],
+            })
+        return out
+
+    # Факты — только состоявшиеся визиты (дата не в будущем)
+    past_rows = (
         db.query(Service)
         .filter(Service.client_id.in_(names.keys()) if names else False)
         .filter(Service.done_at >= start, Service.done_at <= end, Service.done_at <= today)
         .all()
-    ):
-        events.append({
-            "type": "past",
-            "date": s.done_at.isoformat(),
-            "client_id": s.client_id,
-            "client_name": names.get(s.client_id, "—"),
-            "service_type": s.service_type.value,
-            "title": s.title,
-            "price": s.price,
-            "id": s.id,
-        })
+    )
+    events.extend(_group(past_rows, "done_at", "past"))
 
     # Планы — запланированные визиты
-    for p in (
+    planned_rows = (
         db.query(PlannedVisit)
         .filter(PlannedVisit.client_id.in_(names.keys()) if names else False)
         .filter(PlannedVisit.planned_for >= start, PlannedVisit.planned_for <= end)
         .all()
-    ):
-        events.append({
-            "type": "planned",
-            "date": p.planned_for.isoformat(),
-            "client_id": p.client_id,
-            "client_name": names.get(p.client_id, "—"),
-            "service_type": p.service_type.value,
-            "title": p.title,
-            "confirmed": p.confirmed,
-            "slot_note": p.slot_note,
-            "id": p.id,
-        })
+    )
+    events.extend(_group(planned_rows, "planned_for", "planned"))
 
     # Напоминания — «созревшие» по правилам, включая просроченные
     from app.services.rules import due_reminders
+    tmap = _titles_by_type(db, master.id)
 
     for rem, client, stype in due_reminders(db, owner_id=master.id, horizon_days=max(0, (end - today).days)):
         if rem.due_at < start or rem.due_at > end:
@@ -95,6 +114,8 @@ def calendar(
             "client_id": client.id,
             "client_name": client.name,
             "service_type": stype.value if stype else None,
+            "items": [{"service_type": stype.value if stype else None,
+                       "title": tmap.get(stype) if stype else None, "price": None}],
             "id": None,
         })
 
