@@ -171,8 +171,8 @@ def _upsert_rule(db: Session, client: Client, vehicle: Optional[Vehicle], stype:
 
 
 class NewVisit(BaseModel):
-    # одна или несколько услуг за визит
-    services: List[str] = []
+    # одна или несколько услуг за визит: [{"service_type": "...", "price": 3500}]
+    services: List[ClientServiceIn] = []
     service_type: Optional[ServiceType] = None   # совместимость со старым форматом
     done_at: Optional[date] = None
     mileage: Optional[int] = None
@@ -180,17 +180,14 @@ class NewVisit(BaseModel):
     notes: Optional[str] = None
     remind: bool = True
 
-    def types(self) -> List[ServiceType]:
-        raw = [*self.services]
-        if not raw and self.service_type:
-            raw = [self.service_type.value]
-        out: List[ServiceType] = []
-        for t in raw:
-            try:
-                out.append(ServiceType(t))
-            except ValueError:
-                continue
-        return out or [ServiceType.oil]
+    def items(self) -> List[ClientServiceIn]:
+        """Нормализованный список услуг с ценами."""
+        out = [x for x in (self.services or [])]
+        if not out and self.service_type:
+            out = [ClientServiceIn(service_type=self.service_type, price=self.price)]
+        if not out:
+            out = [ClientServiceIn(service_type=ServiceType.oil)]
+        return out
 
 
 @router.post("/clients/{client_id}/visits", status_code=201)
@@ -210,14 +207,14 @@ def add_visit(
 
     vehicle = db.query(Vehicle).filter_by(client_id=client.id).first()
     done_at = payload.done_at or date.today()
-    types = payload.types()
+    items = payload.items()
 
     # Сегодня и позже → планы
     if done_at >= date.today():
-        for stype in types:
+        for svc in items:
             db.add(PlannedVisit(
                 client_id=client.id,
-                service_type=stype,
+                service_type=svc.service_type,
                 planned_for=done_at,
                 slot_note=(payload.notes or None)[:120] if payload.notes else None,
                 notes=payload.notes or None,
@@ -227,14 +224,14 @@ def add_visit(
         return {"ok": True, "planned": True, "next_due": None}
 
     # Прошедшая дата → факты
-    for stype in types:
+    for svc in items:
         db.add(Service(
             client_id=client.id,
             vehicle_id=vehicle.id if vehicle else None,
-            service_type=stype,
+            service_type=svc.service_type,
             done_at=done_at,
             mileage=payload.mileage,
-            price=payload.price,
+            price=svc.price,
             notes=payload.notes,
         ))
     if vehicle and payload.mileage:
@@ -243,8 +240,8 @@ def add_visit(
 
     next_dues = []
     if payload.remind:
-        for stype in types:
-            due = _upsert_rule(db, client, vehicle, stype)
+        for svc in items:
+            due = _upsert_rule(db, client, vehicle, svc.service_type)
             if due:
                 next_dues.append(due.isoformat())
     return {"ok": True, "next_due": (next_dues[0] if next_dues else None), "next_dues": next_dues}
@@ -267,16 +264,16 @@ def planned_done(
 
     vehicle = db.query(Vehicle).filter_by(client_id=client.id).first()
     done_at = payload.done_at or date.today()
-    types = payload.types()
+    items = payload.items()
 
-    for stype in types:
+    for svc in items:
         db.add(Service(
             client_id=client.id,
             vehicle_id=vehicle.id if vehicle else None,
-            service_type=stype,
+            service_type=svc.service_type,
             done_at=done_at,
             mileage=payload.mileage,
-            price=payload.price,
+            price=svc.price,
             notes=payload.notes or planned.notes,
         ))
     if vehicle and payload.mileage:
@@ -286,8 +283,8 @@ def planned_done(
 
     next_dues = []
     if payload.remind:
-        for stype in types:
-            due = _upsert_rule(db, client, vehicle, stype)
+        for svc in items:
+            due = _upsert_rule(db, client, vehicle, svc.service_type)
             if due:
                 next_dues.append(due.isoformat())
     return {"ok": True, "next_due": (next_dues[0] if next_dues else None), "next_dues": next_dues}

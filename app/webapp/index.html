@@ -256,8 +256,24 @@
     border-radius: 999px; background: var(--accent-soft); color: var(--accent);
     font-size: 13px; font-weight: 600;
   }
+  .svc-chip { cursor: pointer; }
+  .svc-name { white-space: nowrap; }
+  .svc-price { font-weight: 600; opacity: .85; }
+  .svc-star { color: var(--accent); font-weight: 700; margin-left: 1px; }
   .svc-x { border: none; background: rgba(0,0,0,.08); color: inherit; width: 18px; height: 18px;
     border-radius: 50%; font-size: 13px; line-height: 1; cursor: pointer; padding: 0; }
+
+  /* Список выбора услуг */
+  .picker-list { display: flex; flex-direction: column; gap: 2px; max-height: 55vh; overflow-y: auto; }
+  .picker-row {
+    display: flex; align-items: center; gap: 10px; width: 100%;
+    padding: 12px 4px; background: none; border: none; border-bottom: 1px solid var(--border);
+    font-family: inherit; font-size: 15px; color: var(--text); text-align: left; cursor: pointer;
+  }
+  .picker-row:last-child { border-bottom: none; }
+  .picker-check { width: 20px; color: var(--accent); font-weight: 700; flex-shrink: 0; }
+  .picker-title { flex: 1; }
+  .picker-row.on .picker-title { color: var(--accent); }
 
   /* Tabbar */
   .tabbar {
@@ -1121,55 +1137,128 @@ async function saveClientEdit(clientId) {
 
 
 // ---------- MULTI SERVICE PICKER (общий для всех форм) ----------
-function svcPickerHTML(listId, selId, selected) {
-  return `
-    <div class="svc-list" id="${listId}"></div>
-    <div class="field" style="margin-top:8px">
-      <select id="${selId}">${serviceOptions()}</select>
-    </div>
-    <button type="button" class="btn secondary" style="margin-bottom:12px"
-      onclick="svcPickerAdd('${listId}','${selId}')">＋ Добавить услугу</button>`;
+// Выбранные услуги: [{ type, price }]. price === null → цена не задана.
+// Чип показывает цену; если цену изменили вручную — звёздочка «*».
+window._pickers = {};
+
+function svcTitle(type) {
+  const opt = (templates || []).find(x => x.service_type === type);
+  return opt ? opt.title : (TYPE_LABEL[type] || type);
 }
 
-function svcPickerRender(listId, selected) {
+function fmtPrice(p) {
+  if (p === null || p === undefined || p === '') return '';
+  return Number(p).toLocaleString('ru-RU') + ' ₽';
+}
+
+function svcPickerHTML(listId) {
+  return `
+    <div class="svc-list" id="${listId}"></div>
+    <button type="button" class="btn secondary" style="margin-bottom:12px"
+      onclick="svcPickerOpen('${listId}')">Добавить услугу</button>`;
+}
+
+function svcPickerRender(listId) {
   const box = document.getElementById(listId);
   if (!box) return;
-  if (!selected.length) {
+  const items = window._pickers[listId] || [];
+  if (!items.length) {
     box.innerHTML = '<div class="svc-empty">Услуги не выбраны</div>';
     return;
   }
-  const opts = (templates && templates.length) ? templates : [];
-  box.innerHTML = selected.map((v, i) => {
-    const t = opts.find(x => x.service_type === v);
-    const label = t ? (t.emoji || '🔧') + ' ' + t.title : (TYPE_LABEL[v] || v);
-    return `<div class="svc-chip">${esc(label)}
-      <button type="button" class="svc-x"
-        onclick="svcPickerRemove('${listId}',${i})">×</button></div>`;
+  box.innerHTML = items.map((it, i) => {
+    const priceTxt = fmtPrice(it.price);
+    const star = it.edited ? '<span class="svc-star">*</span>' : '';
+    return `<div class="svc-chip" onclick="svcPickerEdit('${listId}',${i})">
+      <span class="svc-name">${esc(svcTitle(it.type))}</span>
+      ${priceTxt ? `<span class="svc-price">${priceTxt}${star}</span>` : star}
+      <button type="button" class="svc-x" aria-label="Удалить"
+        onclick="event.stopPropagation();svcPickerRemove('${listId}',${i})">×</button>
+    </div>`;
   }).join('');
 }
 
-function svcPickerAdd(listId, selId) {
-  const sel = document.getElementById(selId);
-  if (!sel) return;
-  const v = sel.value;
-  if (!window._pickers[listId]) window._pickers[listId] = [];
-  if (!window._pickers[listId].includes(v)) window._pickers[listId].push(v);
-  svcPickerRender(listId, window._pickers[listId]);
+function svcPickerOpen(listId) {
+  const items = window._pickers[listId] || [];
+  const selected = items.map(x => x.type);
+  const list = (templates && templates.length)
+    ? templates.filter(t => t.is_active)
+    : Object.entries(TYPE_LABEL).map(([k, v]) => ({ service_type: k, title: v }));
+
+  const rows = list.map(t => {
+    const on = selected.includes(t.service_type);
+    return `<button type="button" class="picker-row ${on ? 'on' : ''}"
+        onclick="svcPickerToggle('${listId}','${t.service_type}',this)">
+      <span class="picker-check">${on ? '✓' : ''}</span>
+      <span class="picker-title">${esc(t.title)}</span>
+    </button>`;
+  }).join('');
+
+  document.getElementById('sheetTitle').textContent = 'Выберите услуги';
+  document.getElementById('sheetBody').innerHTML = `
+    <div class="picker-list">${rows || '<div class="svc-empty">Каталог услуг пуст</div>'}</div>
+    <button class="btn primary" style="margin-top:12px" onclick="closeSheet()">Готово</button>`;
+  document.getElementById('backdrop').classList.add('open');
+}
+
+function svcPickerToggle(listId, type, el) {
+  const items = window._pickers[listId] || (window._pickers[listId] = []);
+  const i = items.findIndex(x => x.type === type);
+  const nowOn = i === -1;
+  if (nowOn) items.push({ type, price: null, edited: false });
+  else items.splice(i, 1);
+  if (el) {
+    el.classList.toggle('on', nowOn);
+    const chk = el.querySelector('.picker-check');
+    if (chk) chk.textContent = nowOn ? '✓' : '';
+  }
+  svcPickerRender(listId);
+}
+
+// Карточка услуги: правка цены конкретно для этого визита
+function svcPickerEdit(listId, index) {
+  const items = window._pickers[listId] || [];
+  const it = items[index];
+  if (!it) return;
+  document.getElementById('sheetTitle').textContent = svcTitle(it.type);
+  document.getElementById('sheetBody').innerHTML = `
+    <div class="field"><label>Стоимость, ₽</label>
+      <input id="svcPriceInput" inputmode="numeric" placeholder="не указана"
+        value="${it.price ?? ''}">
+    </div>
+    <button class="btn primary" onclick="svcPickerSavePrice('${listId}',${index})">Сохранить</button>
+    <button class="btn secondary" style="margin-top:8px"
+      onclick="svcPickerOpen('${listId}')">Назад к списку</button>
+  `;
+  document.getElementById('backdrop').classList.add('open');
+  setTimeout(() => document.getElementById('svcPriceInput')?.focus(), 50);
+}
+
+function svcPickerSavePrice(listId, index) {
+  const items = window._pickers[listId] || [];
+  const it = items[index];
+  if (!it) return;
+  const raw = (document.getElementById('svcPriceInput')?.value || '').replace(/\s/g, '');
+  const val = raw ? parseInt(raw, 10) : null;
+  it.price = Number.isFinite(val) ? val : null;
+  it.edited = true;   // цена задана/изменена вручную → ставим *
+  svcPickerRender(listId);
+  closeSheet();
 }
 
 function svcPickerRemove(listId, i) {
   window._pickers[listId].splice(i, 1);
-  svcPickerRender(listId, window._pickers[listId]);
+  svcPickerRender(listId);
 }
 
 function svcPickerSet(listId, values) {
-  window._pickers[listId] = [...new Set(values)];
-  svcPickerRender(listId, window._pickers[listId]);
+  // values: массив типов (старый формат) — приводим к объектам
+  window._pickers[listId] = [...new Set(values)].map(v =>
+    typeof v === 'string' ? { type: v, price: null, edited: false } : { ...v });
+  svcPickerRender(listId);
 }
 
 function svcPickerGet(listId) { return window._pickers[listId] || []; }
-
-window._pickers = {};
 
 // ---------- ADD VISIT ----------
 let currentClientId = null;
@@ -1201,13 +1290,11 @@ async function openAddVisit(clientId, presetType) {
   document.getElementById('sheetBody').innerHTML = `
     <label style="font-size:12.5px;color:var(--text-2);font-weight:500;display:block;margin-bottom:7px">Услуги</label>
     <div id="vSvcList" class="svc-list"></div>
-    <div class="field" style="margin-top:8px"><select id="vSvcSel">${types}</select></div>
-    <button type="button" class="btn secondary" style="margin-bottom:12px" onclick="svcPickerAdd('vSvcList','vSvcSel')">＋ Добавить услугу</button>
+    <button type="button" class="btn secondary" style="margin-bottom:12px" onclick="svcPickerOpen('vSvcList')">Добавить услугу</button>
     <div class="field-row">
       <div class="field"><label>Дата</label><input id="vDate" type="date"></div>
       <div class="field"><label>Пробег, км</label><input id="vKm" inputmode="numeric" placeholder="опционально"></div>
     </div>
-    <div class="field"><label>Стоимость, ₽</label><input id="vPrice" inputmode="numeric" placeholder="опционально"></div>
     <div class="field"><label>Заметка</label><textarea id="vNotes" rows="2" placeholder="что угодно: детали, запчасти, договорённости"></textarea></div>
     <p class="form-note">Дата сегодня/в будущем — план. Прошлая — состоявшийся визит.</p>
     <button class="btn primary" onclick="submitVisit(null)">Сохранить</button>
@@ -1224,13 +1311,11 @@ async function plannedDone(visitId, clientId, serviceType) {
   document.getElementById('sheetBody').innerHTML = `
     <label style="font-size:12.5px;color:var(--text-2);font-weight:500;display:block;margin-bottom:7px">Услуги (можно добавить или убрать)</label>
     <div id="vSvcList" class="svc-list"></div>
-    <div class="field" style="margin-top:8px"><select id="vSvcSel">${serviceOptions(serviceType)}</select></div>
-    <button type="button" class="btn secondary" style="margin-bottom:12px" onclick="svcPickerAdd('vSvcList','vSvcSel')">＋ Добавить услугу</button>
+    <button type="button" class="btn secondary" style="margin-bottom:12px" onclick="svcPickerOpen('vSvcList')">Добавить услугу</button>
     <div class="field-row">
       <div class="field"><label>Дата</label><input id="vDate" type="date"></div>
       <div class="field"><label>Пробег, км</label><input id="vKm" inputmode="numeric" placeholder="опционально"></div>
     </div>
-    <div class="field"><label>Стоимость, ₽</label><input id="vPrice" inputmode="numeric" placeholder="опционально"></div>
     <div class="field"><label>Заметка</label><textarea id="vNotes" rows="2" placeholder="что угодно: детали, запчасти, договорённости"></textarea></div>
     <button class="btn primary" onclick="submitVisit(${visitId})">Визит был</button>
   `;
@@ -1243,10 +1328,9 @@ async function submitVisit(plannedId) {
   const list = svcPickerGet('vSvcList');
   if (!list.length) { toast('Добавьте хотя бы одну услугу'); return; }
   const payload = {
-    services: list,
+    services: list.map(x => ({ service_type: x.type, price: x.price })),
     done_at: document.getElementById('vDate').value || null,
     mileage: parseInt(document.getElementById('vKm').value.replace(/\s/g, '')) || null,
-    price: parseInt(document.getElementById('vPrice').value.replace(/\s/g, '')) || null,
     notes: (document.getElementById('vNotes')?.value || '').trim() || null,
     remind: true,
   };
@@ -1384,11 +1468,8 @@ function openAddClient() {
 
     <div class="section-title" style="margin-left:0">Что уже сделали</div>
     <div id="cSvcList" class="svc-list"></div>
-    <div class="field" style="margin-top:8px">
-      <select id="cSvcSel">${serviceOptions()}</select>
-    </div>
     <button type="button" class="btn secondary" style="margin-bottom:12px"
-      onclick="svcPickerAdd('cSvcList','cSvcSel')">＋ Добавить услугу</button>
+      onclick="svcPickerOpen('cSvcList')">Добавить услугу</button>
 
     <div class="field-row">
       <div class="field"><label>Дата</label><input id="fDate" type="date"></div>
@@ -1402,11 +1483,7 @@ function openAddClient() {
   document.getElementById('fDate').value = iso;
   svcPickerSet('cSvcList', []);
   window.scrollTo(0, 0);
-  ensureTemplates().then(() => {
-    const sel = document.getElementById('cSvcSel');
-    if (sel) sel.innerHTML = serviceOptions();
-    svcPickerRender('cSvcList', svcPickerGet('cSvcList'));
-  });
+  ensureTemplates().then(() => svcPickerRender('cSvcList'));
 }
 
 // Мультивыбор услуг при создании клиента
@@ -1452,7 +1529,7 @@ async function submitClient() {
     car_model: document.getElementById('fModel').value.trim() || null,
     car_year: numOrNull('fYear'),
     mileage: numOrNull('fKm'),
-    services: svcPickerGet('cSvcList').map(t => ({ service_type: t })),
+    services: svcPickerGet('cSvcList').map(t => ({ service_type: t.type, price: t.price })),
     done_at: document.getElementById('fDate').value || null,
     price: numOrNull('fPrice'),
     remind: document.getElementById('fRemind').checked,
