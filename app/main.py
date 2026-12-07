@@ -86,8 +86,21 @@ async def telegram_webhook(secret: str, request: Request) -> dict:
 
 # TMA-фронт: статика из app/webapp (последняя точка, чтобы не перекрывать /api)
 WEBAPP_DIR = Path(__file__).parent / "webapp"
+
+
+class NoCacheStaticFiles(StaticFiles):
+    """Отдаёт TMA с запретом кэширования — иначе Telegram/браузер держат старый HTML."""
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+        return response
+
+
 if WEBAPP_DIR.exists():
-    app.mount("/webapp", StaticFiles(directory=str(WEBAPP_DIR), html=True), name="webapp")
+    app.mount("/webapp", NoCacheStaticFiles(directory=str(WEBAPP_DIR), html=True), name="webapp")
 
 
 @app.get("/", include_in_schema=False)
