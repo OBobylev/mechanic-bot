@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.api.schemas import ClientCard, ReminderWithClient
 from app.core.auth import verify_init_data
-from app.db.models import Client, User, Vehicle
+from app.db.models import Client, User, Vehicle, VisitPart
 from app.db.session import get_db
 from app.services.rules import due_reminders
 
@@ -98,7 +98,7 @@ def home(
     return _reminders_payload(db, master.id, horizon_days=365)
 
 
-def _group_plans(plans) -> list:
+def _group_plans(plans, parts_by_group=None) -> list:
     """Объединяет услуги одного запланированного визита в одну карточку."""
     if not plans:
         return []
@@ -121,13 +121,15 @@ def _group_plans(plans) -> list:
                 {"id": r.id, "service_type": r.service_type.value, "title": r.title, "price": r.price}
                 for r in rows
             ],
-            "total": sum((r.price or 0) for r in rows) or None,
+            "parts": (parts_by_group or {}).get(key, []),
+            "total": sum((r.price or 0) for r in rows)
+                     + sum((p["price"] or 0) for p in (parts_by_group or {}).get(key, [])) or None,
         })
     out.sort(key=lambda x: x["planned_for"])
     return out
 
 
-def _group_visits(services) -> list:
+def _group_visits(services, parts_by_group=None) -> list:
     """Объединяет услуги одного визита (visit_group) в одну запись истории."""
     if not services:
         return []
@@ -153,7 +155,9 @@ def _group_visits(services) -> list:
                 }
                 for r in rows
             ],
-            "total": sum((r.price or 0) for r in rows) or None,
+            "parts": (parts_by_group or {}).get(key, []),
+            "total": sum((r.price or 0) for r in rows)
+                     + sum((p["price"] or 0) for p in (parts_by_group or {}).get(key, [])) or None,
         })
     out.sort(key=lambda x: x["done_at"], reverse=True)
     return out
@@ -194,6 +198,12 @@ def client_card(
         if r.client_id == client.id
     ]
 
+    parts_by_group = {}
+    for part in db.query(VisitPart).filter_by(client_id=client.id).all():
+        parts_by_group.setdefault(part.visit_group or "", []).append({
+            "id": part.id, "name": part.name, "price": part.price,
+        })
+
     return {
         "id": client.id,
         "name": client.name,
@@ -207,9 +217,9 @@ def client_card(
             }
             for v in client.vehicles
         ],
-        "planned_visits": _group_plans(client.planned_visits),
+        "planned_visits": _group_plans(client.planned_visits, parts_by_group),
         # услуги одного визита отдаём списком внутри группы
-        "visits": _group_visits(client.services),
+        "visits": _group_visits(client.services, parts_by_group),
         "reminders": [r.model_dump(mode="json") for r in reminders],
     }
 

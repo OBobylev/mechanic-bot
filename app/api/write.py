@@ -13,6 +13,7 @@ from app.core.config import settings
 from app.db.models import (
     Client,
     MessageLog,
+    VisitPart,
     PlannedVisit,
     Rule,
     RuleMode,
@@ -53,6 +54,11 @@ DEFAULT_RULES = {
 }
 
 
+class PartIn(BaseModel):
+    name: str
+    price: Optional[int] = None
+
+
 class ClientServiceIn(BaseModel):
     service_type: ServiceType
     price: Optional[int] = None
@@ -69,6 +75,7 @@ class NewClient(BaseModel):
     mileage: Optional[int] = None
     # работы, которые уже выполнили (одна или несколько)
     services: List[ClientServiceIn] = []
+    parts: List[PartIn] = []
     service_type: Optional[ServiceType] = None   # старый одиночный вариан
     done_at: Optional[date] = None
     price: Optional[int] = None
@@ -149,10 +156,20 @@ def create_client(
             if due:
                 next_dues.append(due)
 
+    _save_parts(db, client.id, visit_group, payload.parts)
     db.commit()
 
     next_due = min(next_dues).isoformat() if next_dues else None
     return {"id": client.id, "name": client.name, "next_due": next_due}
+
+
+def _save_parts(db: Session, client_id: int, visit_group: str, parts: List[PartIn]) -> None:
+    for part in (parts or []):
+        name = (part.name or "").strip()
+        if not name:
+            continue
+        db.add(VisitPart(client_id=client_id, visit_group=visit_group,
+                         name=name, price=part.price))
 
 
 def _upsert_rule(db: Session, client: Client, vehicle: Optional[Vehicle], stype: ServiceType) -> Optional[date]:
@@ -183,6 +200,7 @@ class NewVisit(BaseModel):
     mileage: Optional[int] = None
     price: Optional[int] = None
     notes: Optional[str] = None
+    parts: List[PartIn] = []
     remind: bool = True
 
     def items(self) -> List[ClientServiceIn]:
@@ -229,6 +247,7 @@ def add_visit(
                 price=svc.price,
                 confirmed=False,
             ))
+        _save_parts(db, client.id, plan_group, payload.parts)
         db.commit()
         return {"ok": True, "planned": True, "next_due": None}
 
@@ -248,6 +267,7 @@ def add_visit(
         ))
     if vehicle and payload.mileage:
         vehicle.current_mileage = payload.mileage
+    _save_parts(db, client.id, visit_group, payload.parts)
     db.commit()
 
     next_dues = []
@@ -293,6 +313,13 @@ def planned_done(
         ))
     if vehicle and payload.mileage:
         vehicle.current_mileage = payload.mileage
+    # переносим запчасти плана (или берём из формы)
+    if payload.parts:
+        _save_parts(db, client.id, visit_group, payload.parts)
+    elif planned.visit_group:
+        for part in db.query(VisitPart).filter_by(visit_group=planned.visit_group).all():
+            db.add(VisitPart(client_id=client.id, visit_group=visit_group,
+                             name=part.name, price=part.price))
     # удаляем все услуги этого запланированного визита (одна группа)
     if planned.visit_group:
         db.query(PlannedVisit).filter(PlannedVisit.visit_group == planned.visit_group).delete(synchronize_session=False)

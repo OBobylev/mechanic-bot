@@ -203,6 +203,18 @@ class Reminder(Base):
     sent_at: Mapped[Optional[datetime]] = mapped_column(DateTime, default=None)
 
 
+class VisitPart(Base):
+    """Запчасть/деталь, использованная в визите (привязана к visit_group)."""
+
+    __tablename__ = "visit_parts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    client_id: Mapped[int] = mapped_column(ForeignKey("clients.id"), index=True)
+    visit_group: Mapped[Optional[str]] = mapped_column(String(36), default=None, index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    price: Mapped[Optional[int]] = mapped_column(Integer, default=None)
+
+
 class MessageLog(Base):
     __tablename__ = "messages_log"
 
