@@ -1,7 +1,7 @@
 """Создание клиента и визита из Mini App + админский seed."""
 import os
 from datetime import date
-from typing import Optional
+from typing import List, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
@@ -39,6 +39,9 @@ DEFAULT_RULES = {
     ServiceType.inspection: (RuleMode.both, 15000, 12),
     ServiceType.climate: (RuleMode.interval_months, None, 24),
     ServiceType.transmission: (RuleMode.interval_km, 60000, None),
+    ServiceType.engine: (RuleMode.interval_km, 40000, None),
+    ServiceType.steering: (RuleMode.interval_km, 80000, None),
+    ServiceType.alignment: (RuleMode.interval_km, 20000, 12),
     ServiceType.detailing: (RuleMode.seasonal, None, None),
     ServiceType.wash: (RuleMode.seasonal, None, None),
     ServiceType.polish: (RuleMode.interval_months, None, 12),
@@ -49,6 +52,11 @@ DEFAULT_RULES = {
 }
 
 
+class ClientServiceIn(BaseModel):
+    service_type: ServiceType
+    price: Optional[int] = None
+
+
 class NewClient(BaseModel):
     name: str
     phone: Optional[str] = None
@@ -57,8 +65,9 @@ class NewClient(BaseModel):
     car_model: Optional[str] = None
     car_year: Optional[int] = None
     mileage: Optional[int] = None
-    # первый сценарий: работа, которую уже выполнили
-    service_type: Optional[ServiceType] = None
+    # работы, которые уже выполнили (одна или несколько)
+    services: List[ClientServiceIn] = []
+    service_type: Optional[ServiceType] = None   # старый одиночный вариан
     done_at: Optional[date] = None
     price: Optional[int] = None
     remind: bool = True
@@ -99,45 +108,45 @@ def create_client(
         db.add(vehicle)
         db.flush()
 
-    next_due = None
-    if payload.service_type and payload.done_at:
+    # Собираем список услуг: новый формат (services[]) + совместимость с одиночным
+    selected = [(svc.service_type, svc.price) for svc in (payload.services or [])]
+    if payload.service_type and not selected:
+        selected = [(payload.service_type, payload.price)]
+
+    from app.services.rules import next_due_date
+
+    next_dues = []
+    for stype, price in selected:
+        mode, km, months = DEFAULT_RULES[stype]
         db.add(
             Service(
                 client_id=client.id,
                 vehicle_id=vehicle.id if vehicle else None,
-                service_type=payload.service_type,
-                done_at=payload.done_at,
+                service_type=stype,
+                done_at=payload.done_at or date.today(),
                 mileage=payload.mileage,
-                price=payload.price,
+                price=price,
             )
         )
         if payload.remind:
-            mode, km, months = DEFAULT_RULES[payload.service_type]
-            db.add(
-                Rule(
-                    client_id=client.id,
-                    vehicle_id=vehicle.id if vehicle else None,
-                    service_type=payload.service_type,
-                    mode=mode,
-                    interval_km=km,
-                    interval_months=months,
-                )
+            rule = Rule(
+                client_id=client.id,
+                vehicle_id=vehicle.id if vehicle else None,
+                service_type=stype,
+                mode=mode, interval_km=km, interval_months=months,
             )
+            db.add(rule)
+            svc_for_calc = Service(
+                service_type=stype, done_at=payload.done_at or date.today(),
+                mileage=payload.mileage,
+            )
+            due = next_due_date(rule, svc_for_calc, date.today())
+            if due:
+                next_dues.append(due)
 
     db.commit()
 
-    # Пересчёт: когда «созреет» по умолчанию (для ответа фронту)
-    from app.services.rules import next_due_date
-
-    if payload.service_type and payload.done_at and payload.remind:
-        mode, km, months = DEFAULT_RULES[payload.service_type]
-        rule = Rule(service_type=payload.service_type, mode=mode,
-                    interval_km=km, interval_months=months)
-        service = Service(service_type=payload.service_type,
-                          done_at=payload.done_at, mileage=payload.mileage)
-        due = next_due_date(rule, service, date.today())
-        next_due = due.isoformat() if due else None
-
+    next_due = min(next_dues).isoformat() if next_dues else None
     return {"id": client.id, "name": client.name, "next_due": next_due}
 
 

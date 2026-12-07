@@ -249,6 +249,15 @@
     display: flex; align-items: center; gap: 10px; font-size: 14px; margin-bottom: 14px;
   }
   .check input { width: 18px; height: 18px; accent-color: var(--accent); }
+  .svc-list { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+  .svc-empty { font-size: 13px; color: var(--text-3); padding: 2px 0 6px; }
+  .svc-chip {
+    display: inline-flex; align-items: center; gap: 6px; padding: 7px 8px 7px 12px;
+    border-radius: 999px; background: var(--accent-soft); color: var(--accent);
+    font-size: 13px; font-weight: 600;
+  }
+  .svc-x { border: none; background: rgba(0,0,0,.08); color: inherit; width: 18px; height: 18px;
+    border-radius: 50%; font-size: 13px; line-height: 1; cursor: pointer; padding: 0; }
 
   /* Tabbar */
   .tabbar {
@@ -1310,11 +1319,14 @@ function openAddClient() {
     </div>
 
     <div class="section-title" style="margin-left:0">Что уже сделали</div>
-    <div class="field"><select id="fService">${serviceOptions()}</select></div>
+    <div id="fServicesList" class="svc-list"></div>
+    <div class="field" style="margin-top:8px">
+      <select id="fService">${serviceOptions()}</select>
+    </div>
+    <button class="btn secondary" style="margin-bottom:12px" onclick="addClientService(this)">＋ Добавить услугу</button>
 
     <div class="field-row">
       <div class="field"><label>Дата</label><input id="fDate" type="date"></div>
-      <div class="field"><label>Стоимость, ₽</label><input id="fPrice" inputmode="numeric" placeholder="опционально"></div>
     </div>
 
     <label class="check"><input type="checkbox" id="fRemind" checked> Напомнить, когда придёт время</label>
@@ -1323,11 +1335,45 @@ function openAddClient() {
   `;
   const d = new Date(); const iso = localISO(d);
   document.getElementById('fDate').value = iso;
+  window._clientSvcs = [];
   window.scrollTo(0, 0);
   ensureTemplates().then(() => {
     const sel = document.getElementById('fService');
     if (sel) sel.innerHTML = serviceOptions();
+    renderClientSvcs();
   });
+}
+
+// Мультивыбор услуг при создании клиента
+window._clientSvcs = [];
+
+function renderClientSvcs() {
+  const box = document.getElementById('fServicesList');
+  if (!box) return;
+  if (!window._clientSvcs.length) {
+    box.innerHTML = '<div class="svc-empty">Пока ничего не добавлено</div>';
+    return;
+  }
+  const opts = (templates && templates.length) ? templates : [];
+  box.innerHTML = window._clientSvcs.map((v, i) => {
+    const t = opts.find(x => x.service_type === v);
+    const label = t ? (t.emoji || '🔧') + ' ' + t.title : (TYPE_LABEL[v] || v);
+    return `<div class="svc-chip">${esc(label)}
+      <button type="button" class="svc-x" onclick="removeClientService(${i})">×</button></div>`;
+  }).join('');
+}
+
+function addClientService() {
+  const sel = document.getElementById('fService');
+  if (!sel) return;
+  const v = sel.value;
+  if (!window._clientSvcs.includes(v)) window._clientSvcs.push(v);
+  renderClientSvcs();
+}
+
+function removeClientService(i) {
+  window._clientSvcs.splice(i, 1);
+  renderClientSvcs();
 }
 
 async function submitClient() {
@@ -1341,7 +1387,7 @@ async function submitClient() {
     car_model: document.getElementById('fModel').value.trim() || null,
     car_year: numOrNull('fYear'),
     mileage: numOrNull('fKm'),
-    service_type: document.getElementById('fService').value,
+    services: (window._clientSvcs || []).map(t => ({ service_type: t })),
     done_at: document.getElementById('fDate').value || null,
     price: numOrNull('fPrice'),
     remind: document.getElementById('fRemind').checked,
@@ -1358,7 +1404,9 @@ async function submitClient() {
 }
 
 function numOrNull(id) {
-  const v = document.getElementById(id).value.replace(/\s/g, '');
+  const el = document.getElementById(id);
+  if (!el) return null;
+  const v = el.value.replace(/\s/g, '');
   return v ? parseInt(v, 10) : null;
 }
 function humanDate(iso) {

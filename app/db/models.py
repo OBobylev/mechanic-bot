@@ -33,6 +33,9 @@ class ServiceType(str, enum.Enum):
     ceramic = "ceramic"                # керамика / защитные покрытия
     interior = "interior"              # химчистка салона
     headlights = "headlights"          # полировка фар, бронирование
+    engine = "engine"                  # прочистка заслонки, форсунки
+    steering = "steering"              # рулевое управление
+    alignment = "alignment"            # развал-схождение
     anti_corrosion = "anti_corrosion"  # антикор / днище
 
 
