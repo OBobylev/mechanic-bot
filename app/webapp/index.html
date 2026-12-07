@@ -1119,11 +1119,20 @@ async function openReminderMsg(clientId, stype) {
       <textarea id="rmText" rows="5">${esc(text)}</textarea>
     </div>
     <p class="form-note">${tg
-      ? 'Клиент есть в Telegram — отправим сообщение в чат.'
-      : 'Telegram-ника нет — подготовим текст для копирования.'}</p>
+      ? 'Текст скопируется, откроется чат — вставьте и отправьте.'
+      : 'Текст скопируется в буфер — вставьте в SMS/WhatsApp.'}</p>
     <button class="btn primary" onclick="sendReminderMsg(${clientId}, '${stype}')">${tg ? 'Отправить в Telegram' : 'Скопировать сообщение'}</button>
+    <button class="btn secondary" style="margin-top:8px" onclick="copyReminderText()">📋 Скопировать текст</button>
   `;
   document.getElementById('backdrop').classList.add('open');
+}
+
+async function copyReminderText() {
+  const text = document.getElementById('rmText').value.trim();
+  if (!text) { toast('Сообщение пустое'); return; }
+  await copyText(text);
+  if (navigator.vibrate) navigator.vibrate([20, 40, 20]);
+  toast('📋 Текст скопирован');
 }
 
 async function sendReminderMsg(clientId, stype) {
@@ -1134,15 +1143,26 @@ async function sendReminderMsg(clientId, stype) {
       method: 'POST',
       body: JSON.stringify({ client_id: clientId, service_type: stype, message: text }),
     });
+
+    // Текст всегда копируем — чтобы можно было вставить в любой канал
+    await copyText(text);
+
     if (res.action === 'copy') {
-      await copyText(text);
-      toast('Текст скопирован — вставьте в SMS/WhatsApp');
-    } else {
-      // открываем чат с клиентом и подсказываем отправить
-      const nick = (res.tg_username || '').replace('@', '');
-      if (nick) window.open('https://t.me/' + nick, '_blank');
-      toast('Сообщение готово — отправьте в чате с ' + (res.tg_username || 'клиентом'));
+      if (navigator.vibrate) navigator.vibrate([20, 40, 20]);
+      toast('📋 Текст скопирован — вставьте в SMS/WhatsApp');
+      closeSheet();
+      return;
     }
+
+    // Есть Telegram: копируем и открываем чат
+    const nick = (res.tg_username || '').replace('@', '');
+    if (nick && typeof openTgProfile === 'function') {
+      openTgProfile(nick);
+    } else if (nick) {
+      window.open('https://t.me/' + nick, '_blank');
+    }
+    if (navigator.vibrate) navigator.vibrate([20, 40, 20]);
+    toast('📋 Скопировано. Открыл чат — вставьте и отправьте');
     closeSheet();
   } catch (e) {
     toast('Ошибка: ' + e.message);
