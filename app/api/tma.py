@@ -1,13 +1,14 @@
 """API для Mini App: /api/me, авторизация через Telegram initData."""
 from datetime import date
-from typing import List
+from typing import List, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.api.schemas import ClientCard, ReminderWithClient
 from app.core.auth import verify_init_data
-from app.db.models import Client, User
+from app.db.models import Client, User, Vehicle
 from app.db.session import get_db
 from app.services.rules import due_reminders
 
@@ -108,13 +109,101 @@ def my_clients(
     ]
 
 
-@router.get("/clients/{client_id}/card", response_model=ClientCard)
+@router.get("/clients/{client_id}/card")
 def client_card(
     client_id: int,
     db: Session = Depends(get_db),
     master: User = Depends(current_master),
-) -> Client:
+) -> dict:
+    """Карточка клиента: данные, авто, история, планы и активные напоминания."""
     client = db.get(Client, client_id)
     if not client or client.owner_id != master.id:
         raise HTTPException(404, "Клиент не найден")
-    return client
+
+    today = date.today()
+    # Напоминания именно этого клиента (по правилам)
+    reminders = [
+        r for r in _reminders_payload(db, master.id, horizon_days=365)
+        if r.client_id == client.id
+    ]
+
+    return {
+        "id": client.id,
+        "name": client.name,
+        "phone": client.phone,
+        "tg_username": client.tg_username,
+        "notes": client.notes,
+        "vehicles": [
+            {
+                "id": v.id, "make": v.make, "model": v.model,
+                "year": v.year, "plate": v.plate, "current_mileage": v.current_mileage,
+            }
+            for v in client.vehicles
+        ],
+        "planned_visits": [
+            {
+                "id": p.id, "service_type": p.service_type.value,
+                "planned_for": p.planned_for.isoformat(),
+                "slot_note": p.slot_note, "confirmed": p.confirmed,
+            }
+            for p in client.planned_visits
+        ],
+        "services": [
+            {
+                "id": s.id, "service_type": s.service_type.value,
+                "done_at": s.done_at.isoformat(), "mileage": s.mileage,
+                "price": s.price, "notes": s.notes,
+            }
+            for s in client.services
+        ],
+        "reminders": [r.model_dump(mode="json") for r in reminders],
+    }
+
+
+class ClientUpdate(BaseModel):
+    name: Optional[str] = None
+    phone: Optional[str] = None
+    tg_username: Optional[str] = None
+    notes: Optional[str] = None
+    car_make: Optional[str] = None
+    car_model: Optional[str] = None
+    car_year: Optional[int] = None
+    mileage: Optional[int] = None
+
+
+@router.patch("/clients/{client_id}")
+def update_client(
+    client_id: int,
+    payload: ClientUpdate,
+    db: Session = Depends(get_db),
+    master: User = Depends(current_master),
+) -> dict:
+    """Редактирование карточки клиента и его авто."""
+    client = db.get(Client, client_id)
+    if not client or client.owner_id != master.id:
+        raise HTTPException(404, "Клиент не найден")
+
+    data = payload.model_dump(exclude_unset=True)
+    for field in ("name", "phone", "tg_username", "notes"):
+        if field in data:
+            value = data[field]
+            if isinstance(value, str):
+                value = value.strip() or None
+            if field == "name" and not value:
+                raise HTTPException(400, "Имя не может быть пустым")
+            setattr(client, field, value)
+
+    vehicle = db.query(Vehicle).filter_by(client_id=client.id).first()
+    car_fields = ("car_make", "car_model", "car_year", "mileage")
+    if any(f in data for f in car_fields):
+        if vehicle is None:
+            vehicle = Vehicle(client_id=client.id, make="—", model="—")
+            db.add(vehicle)
+        if data.get("car_make"): vehicle.make = data["car_make"]
+        if data.get("car_model"): vehicle.model = data["car_model"]
+        if data.get("car_year") is not None: vehicle.year = data["car_year"]
+        if data.get("mileage") is not None: vehicle.current_mileage = data["mileage"]
+
+    db.commit()
+    db.refresh(client)
+    return {"ok": True, "id": client.id}

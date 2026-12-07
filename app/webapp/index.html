@@ -826,7 +826,8 @@ async function openClient(id) {
     const car = vehicle ? [vehicle.make, vehicle.model, vehicle.year].filter(Boolean).join(' ') : '—';
     const planned = c.planned_visits || [];
     const services = c.services || [];
-    const nameHint = TYPE_LABEL[services[0]?.service_type] || 'визит';
+    const reminders = c.reminders || [];
+    const tg = (c.tg_username || '').replace(/^@/, '');
 
     let html = `
       <button class="back" onclick="renderClients()">‹ Назад</button>
@@ -834,15 +835,37 @@ async function openClient(id) {
         <div class="big" style="background:${colorFor(c.id)}">${initials(c.name)}</div>
         <h3>${esc(c.name)}</h3>
         <p>${esc(c.phone || 'телефон не указан')}</p>
-        ${c.tg_username ? `<span class="tg-link">✈ ${esc(c.tg_username)}</span>` : ''}
+        ${tg ? `<button class="tg-link" onclick="clientTgAction('${esc(tg)}')">✈ ${esc(c.tg_username)}</button>` : ''}
       </div>
       <div class="card info" style="margin-bottom:10px;">
         <div class="info-row"><span class="l">Авто</span><span class="v">${esc(car)}</span></div>
+        <div class="info-row"><span class="l">Пробег</span><span class="v">${vehicle?.current_mileage ? vehicle.current_mileage.toLocaleString('ru-RU') + ' км' : '—'}</span></div>
         <div class="info-row"><span class="l">Визитов</span><span class="v">${services.length}</span></div>
-      </div>`;
+        ${c.notes ? `<div class="info-row"><span class="l">Заметка</span><span class="v">${esc(c.notes)}</span></div>` : ''}
+      </div>
+      <button class="btn secondary" onclick="openEditClient(${c.id})">✏️ Изменить данные</button>`;
+
+    // Напоминания по правилам (созревшие / ближайшие)
+    if (reminders.length) {
+      html += `<div class="section-title">🔔 Напоминания по услугам (${reminders.length})</div><div class="card">`;
+      html += reminders.map(r => {
+        const overdue = r.days_overdue;
+        const badge = overdue >= 0
+          ? `<span class="badge due">${overdue === 0 ? 'сегодня' : overdue + ' дн. назад'}</span>`
+          : `<span class="badge soon">через ${-overdue} дн.</span>`;
+        return `<div class="row" onclick="openReminderMsg(${c.id}, '${r.service_type}')">
+          <div class="main"><b>${TYPE_LABEL[r.service_type] || 'Работа'}</b><span>${esc(r.due_at)}</span></div>
+          ${badge}<span class="chev">✉️</span>
+        </div>`;
+      }).join('');
+      html += '</div>';
+    } else {
+      html += `<div class="section-title">🔔 Напоминания по услугам</div>
+        <div class="empty" style="padding:20px;"><p>Нет активных напоминаний.<br>Добавьте визит — напомню, когда придёт время.</p></div>`;
+    }
 
     if (planned.length) {
-      html += `<div class="section-title">🔔 Напоминания (${planned.length})</div><div class="card planned">`;
+      html += `<div class="section-title">📅 Запланированные визиты (${planned.length})</div><div class="card planned">`;
       html += planned.map(p => {
         const tent = !p.confirmed;
         return `<div class="plan ${tent ? 'tent' : ''}">
@@ -877,6 +900,69 @@ async function openClient(id) {
     window.scrollTo(0, 0);
   } catch (e) {
     main.innerHTML = `<div class="empty"><div class="ico">⚠️</div><p>Не удалось открыть клиента<br><small>${e.message}</small></p></div>`;
+  }
+}
+
+// ---------- TG LINK ----------
+function clientTgAction(nick) {
+  const handle = '@' + nick.replace(/^@/, '');
+  const sheet = document.getElementById('sheet');
+  document.getElementById('sheetTitle').textContent = 'Telegram клиента';
+  document.getElementById('sheetBody').innerHTML = `
+    <div class="field"><label>Ник</label><input value="${esc(handle)}" disabled></div>
+    <button class="btn primary" onclick="window.open('https://t.me/${encodeURIComponent(nick)}', '_blank')">Открыть в Telegram</button>
+    <button class="btn secondary" style="margin-top:8px" onclick="copyText('${esc(handle)}').then(() => { toast('Ник скопирован'); closeSheet(); })">Скопировать ник</button>
+  `;
+  document.getElementById('backdrop').classList.add('open');
+}
+
+// ---------- EDIT CLIENT ----------
+async function openEditClient(clientId) {
+  currentClientId = clientId;
+  let c;
+  try { c = await api('/api/clients/' + clientId + '/card'); }
+  catch (e) { toast('Ошибка: ' + e.message); return; }
+  const v = c.vehicles?.[0] || {};
+
+  document.getElementById('sheetTitle').textContent = 'Изменить клиента';
+  document.getElementById('sheetBody').innerHTML = `
+    <div class="field"><label>Имя</label><input id="eName" value="${esc(c.name || '')}"></div>
+    <div class="field"><label>Телефон</label><input id="ePhone" inputmode="tel" value="${esc(c.phone || '')}" placeholder="опционально"></div>
+    <div class="field"><label>Telegram</label><input id="eTg" value="${esc(c.tg_username || '')}" placeholder="@username"></div>
+    <div class="field-row">
+      <div class="field"><label>Марка</label><input id="eMake" value="${esc(v.make || '')}"></div>
+      <div class="field"><label>Модель</label><input id="eModel" value="${esc(v.model || '')}"></div>
+    </div>
+    <div class="field-row">
+      <div class="field"><label>Год</label><input id="eYear" inputmode="numeric" value="${v.year || ''}"></div>
+      <div class="field"><label>Пробег, км</label><input id="eKm" inputmode="numeric" value="${v.current_mileage || ''}"></div>
+    </div>
+    <div class="field"><label>Заметка</label><textarea id="eNotes" rows="2" placeholder="опционально">${esc(c.notes || '')}</textarea></div>
+    <button class="btn primary" onclick="saveClientEdit(${clientId})">Сохранить</button>
+  `;
+  document.getElementById('backdrop').classList.add('open');
+}
+
+async function saveClientEdit(clientId) {
+  const val = (id) => document.getElementById(id).value.trim();
+  const payload = {
+    name: val('eName'),
+    phone: val('ePhone'),
+    tg_username: val('eTg'),
+    notes: val('eNotes'),
+    car_make: val('eMake'),
+    car_model: val('eModel'),
+    car_year: parseInt(val('eYear')) || null,
+    mileage: parseInt(val('eKm')) || null,
+  };
+  if (!payload.name) { toast('Имя не может быть пустым'); return; }
+  try {
+    await api('/api/clients/' + clientId, { method: 'PATCH', body: JSON.stringify(payload) });
+    closeSheet();
+    toast('Клиент обновлён');
+    openClient(clientId);
+  } catch (e) {
+    toast('Ошибка: ' + e.message);
   }
 }
 
