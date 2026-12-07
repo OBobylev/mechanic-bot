@@ -283,6 +283,7 @@
   .picker-row:last-child { border-bottom: none; }
   .picker-check { width: 20px; color: var(--accent); font-weight: 700; flex-shrink: 0; }
   .picker-title { flex: 1; }
+  .picker-price { color: var(--text-2); font-size: 13px; margin-left: 4px; }
   .picker-row.on .picker-title { color: var(--accent); }
 
   /* Tabbar */
@@ -796,6 +797,8 @@ function openTemplate(id) {
     <div class="field-row">
       <div class="field"><label>Название</label><input id="tTitle" value="${esc(t?.title || '')}" placeholder="Например, Химчистка салона"></div>
     </div>
+    <div class="field"><label>Цена по умолчанию, ₽</label>
+      <input id="tPrice" inputmode="numeric" value="${t?.price ?? ''}" placeholder="например, 3500"></div>
     <div class="field"><label>Когда напоминать</label>
       <select id="tMode" onchange="syncModeFields()">
         <option value="both" ${mode==='both'?'selected':''}>По пробегу или времени, что раньше</option>
@@ -833,6 +836,7 @@ async function saveTemplate(id) {
     mode: document.getElementById('tMode').value,
     interval_km: parseInt(document.getElementById('tKm')?.value) || null,
     interval_months: parseInt(document.getElementById('tMonths')?.value) || null,
+    price: (() => { const v = (document.getElementById('tPrice')?.value || '').replace(/\s/g,''); return v ? parseInt(v, 10) : null; })(),
   };
   if (!body.title) { toast('Укажите название'); return; }
   try {
@@ -1225,9 +1229,13 @@ async function saveClientEdit(clientId) {
 // Чип показывает цену; если цену изменили вручную — звёздочка «*».
 window._pickers = {};
 
-function svcTitle(type) {
-  const opt = (templates || []).find(x => x.service_type === type);
-  return opt ? opt.title : (TYPE_LABEL[type] || type);
+function svcTitle(item) {
+  const it = (typeof item === 'object' && item) ? item : { type: item };
+  if (it.title) return it.title;
+  const opt = (templates || []).find(x => String(x.id) === String(it.template_id));
+  if (opt) return opt.title;
+  const byType = (templates || []).find(x => x.service_type === it.type);
+  return byType ? byType.title : (TYPE_LABEL[it.type] || it.type || 'Услуга');
 }
 
 function fmtPrice(p) {
@@ -1254,7 +1262,7 @@ function svcPickerRender(listId) {
     const priceTxt = fmtPrice(it.price);
     const star = it.edited ? '<span class="svc-star">*</span>' : '';
     return `<div class="svc-chip" onclick="svcPickerEdit('${listId}',${i})">
-      <span class="svc-name">${esc(svcTitle(it.type))}</span>
+      <span class="svc-name">${esc(svcTitle(it))}</span>
       ${priceTxt ? `<span class="svc-price">${priceTxt}${star}</span>` : star}
       <button type="button" class="svc-x" aria-label="Удалить"
         onclick="event.stopPropagation();svcPickerRemove('${listId}',${i})">×</button>
@@ -1268,17 +1276,19 @@ function svcPickerOpen(listId) {
   window._sheetBackdrop = document.getElementById('sheetBody').innerHTML;
   window._sheetTitleBack = document.getElementById('sheetTitle').textContent;
   const items = window._pickers[listId] || [];
-  const selected = items.map(x => x.type);
+  const selectedIds = items.map(x => String(x.template_id ?? ''));
+  const selectedTypes = items.map(x => x.type);
   const list = (templates && templates.length)
     ? templates.filter(t => t.is_active)
-    : Object.entries(TYPE_LABEL).map(([k, v]) => ({ service_type: k, title: v }));
+    : Object.entries(TYPE_LABEL).map(([k, v]) => ({ id: null, service_type: k, title: v }));
 
   const rows = list.map(t => {
-    const on = selected.includes(t.service_type);
+    const key = t.id != null ? String(t.id) : t.service_type;
+    const on = t.id != null ? selectedIds.includes(String(t.id)) : selectedTypes.includes(t.service_type);
     return `<button type="button" class="picker-row ${on ? 'on' : ''}"
-        onclick="svcPickerToggle('${listId}','${t.service_type}',this)">
+        onclick="svcPickerToggle('${listId}','${key}',this)">
       <span class="picker-check">${on ? '✓' : ''}</span>
-      <span class="picker-title">${esc(t.title)}</span>
+      <span class="picker-title">${esc(t.title)}${t.price != null ? ` <span class="picker-price">${Number(t.price).toLocaleString('ru-RU')} ₽</span>` : ''}</span>
     </button>`;
   }).join('');
 
@@ -1303,12 +1313,20 @@ function svcPickerDone(listId) {
   }
 }
 
-function svcPickerToggle(listId, type, el) {
+function svcPickerToggle(listId, key, el) {
   const items = window._pickers[listId] || (window._pickers[listId] = []);
-  const i = items.findIndex(x => x.type === type);
+  const tpl = (templates || []).find(t => (t.id != null ? String(t.id) === String(key) : t.service_type === key));
+  const i = items.findIndex(x => String(x.template_id ?? '') === String(key));
   const nowOn = i === -1;
-  if (nowOn) items.push({ type, price: null, edited: false });
-  else items.splice(i, 1);
+  if (nowOn) {
+    items.push({
+      template_id: tpl && tpl.id != null ? tpl.id : null,
+      type: tpl ? tpl.service_type : key,
+      title: tpl ? tpl.title : null,
+      price: (tpl && tpl.price != null) ? tpl.price : null,
+      edited: false,
+    });
+  } else items.splice(i, 1);
   if (el) {
     el.classList.toggle('on', nowOn);
     const chk = el.querySelector('.picker-check');
@@ -1326,7 +1344,7 @@ function svcPickerEdit(listId, index) {
   const items = window._pickers[listId] || [];
   const it = items[index];
   if (!it) return;
-  document.getElementById('sheetTitle').textContent = svcTitle(it.type);
+  document.getElementById('sheetTitle').textContent = svcTitle(it);
   document.getElementById('sheetBody').innerHTML = `
     <div class="field"><label>Стоимость, ₽</label>
       <input id="svcPriceInput" inputmode="numeric" placeholder="не указана"
@@ -1358,8 +1376,21 @@ function svcPickerRemove(listId, i) {
 
 function svcPickerSet(listId, values) {
   // values: массив типов (старый формат) — приводим к объектам
-  window._pickers[listId] = [...new Set(values)].map(v =>
-    typeof v === 'string' ? { type: v, price: null, edited: false } : { ...v });
+  const seen = new Set();
+  window._pickers[listId] = values.filter(v => {
+    const k = typeof v === 'string' ? v : String(v.template_id ?? v.type);
+    if (seen.has(k)) return false; seen.add(k); return true;
+  }).map(v => {
+    if (typeof v !== 'string') return { ...v };
+    const tpl = (templates || []).find(t => (t.id != null ? String(t.id) === String(v) : t.service_type === v));
+    return {
+      template_id: tpl && tpl.id != null ? tpl.id : null,
+      type: tpl ? tpl.service_type : v,
+      title: tpl ? tpl.title : null,
+      price: (tpl && tpl.price != null) ? tpl.price : null,
+      edited: false,
+    };
+  });
   svcPickerRender(listId);
 }
 
@@ -1371,7 +1402,7 @@ let currentClientId = null;
 function serviceOptions(selected) {
   // Если шаблоны загружены — берём их каталог, иначе fallback на категории
   const list = (templates && templates.length)
-    ? templates.filter(t => t.is_active).map(t => ({ value: t.service_type, label: `${t.emoji || ''} ${t.title}` }))
+    ? templates.filter(t => t.is_active).map(t => ({ value: String(t.id), label: `${t.emoji || ''} ${t.title}` }))
     : Object.entries(TYPE_LABEL).map(([k, v]) => ({ value: k, label: v }));
   const seen = new Set();
   return list.map(o => {

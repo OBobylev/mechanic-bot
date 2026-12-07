@@ -143,6 +143,7 @@ class TemplateOut(BaseModel):
     mode: RuleMode
     interval_km: Optional[int] = None
     interval_months: Optional[int] = None
+    price: Optional[int] = None
     is_active: bool
 
     class Config:
@@ -155,6 +156,7 @@ class TemplateUpdate(BaseModel):
     mode: Optional[RuleMode] = None
     interval_km: Optional[int] = None
     interval_months: Optional[int] = None
+    price: Optional[int] = None
     is_active: Optional[bool] = None
 
 
@@ -165,6 +167,7 @@ class TemplateCreate(BaseModel):
     mode: RuleMode = RuleMode.both
     interval_km: Optional[int] = None
     interval_months: Optional[int] = None
+    price: Optional[int] = None
 
 
 def ensure_default_templates(db: Session, master: User) -> List[ServiceTemplate]:

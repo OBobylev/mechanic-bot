@@ -91,6 +91,7 @@ class ServiceTemplate(Base):
     mode: Mapped[RuleMode] = mapped_column(Enum(RuleMode, native_enum=False, length=16), default=RuleMode.both)
     interval_km: Mapped[Optional[int]] = mapped_column(Integer, default=None)
     interval_months: Mapped[Optional[int]] = mapped_column(Integer, default=None)
+    price: Mapped[Optional[int]] = mapped_column(Integer, default=None)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
 

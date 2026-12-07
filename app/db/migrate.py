@@ -27,6 +27,7 @@ _NEW_COLUMNS = [
     ("planned_visits", "notes", "TEXT"),
     ("services", "visit_group", "VARCHAR(36)"),
     ("planned_visits", "price", "INTEGER"),
+    ("service_templates", "price", "INTEGER"),
 ]
 
 
