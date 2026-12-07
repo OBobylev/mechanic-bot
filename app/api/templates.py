@@ -11,124 +11,142 @@ from app.db.session import get_db
 
 router = APIRouter(prefix="/api", tags=["templates"])
 
+LEGACY_TITLES = frozenset([
+    'Антикор днища',
+    'Аппаратная прочистка форсунок',
+    'Балансировка колёс',
+    'Гидрофобное покрытие всех стёкол',
+    'Гидрофобное покрытие лобового стекла',
+    'Дезинфекция системы кондиционирования',
+    'Диагностика ДВС и электронных систем',
+    'Диагностика дизельного двигателя',
+    'Диагностика системы кондиционирования',
+    'Диагностика системы отопления',
+    'Диагностика системы охлаждения',
+    'Диагностика тормозной системы',
+    'Диагностика ходовой части',
+    'Замена амортизатора передней подвески (сложная)',
+    'Замена амортизаторов задней подвески',
+    'Замена амортизаторов передней подвески',
+    'Замена воздушного фильтра',
+    'Замена жидкости ГУР',
+    'Замена жидкости вариатора',
+    'Замена заднего тормозного шланга',
+    'Замена задних барабанных колодок',
+    'Замена задних тормозных колодок',
+    'Замена масла в АКПП (без снятия поддона)',
+    'Замена масла в АКПП (со снятием поддона)',
+    'Замена масла в МКПП',
+    'Замена масла в вариаторе (со снятием поддона)',
+    'Замена масла в заднем редукторе',
+    'Замена масла в переднем редукторе',
+    'Замена масла и масляного фильтра',
+    'Замена масла раздаточной коробки',
+    'Замена опоры стойки/амортизатора',
+    'Замена опоры стойки/амортизатора (сложная)',
+    'Замена охлаждающей жидкости',
+    'Замена охлаждающей жидкости с промывкой',
+    'Замена передних тормозных колодок',
+    'Замена правой рулевой тяги',
+    'Замена пружины/рессоры подвески',
+    'Замена пыльника рулевой рейки',
+    'Замена пыльника/отбойника амортизатора',
+    'Замена пыльника/отбойника амортизатора (сложная)',
+    'Замена ремня ГРМ',
+    'Замена рулевой тяги',
+    'Замена салонного фильтра',
+    'Замена свечей зажигания',
+    'Замена топливного фильтра',
+    'Замена тормозного шланга',
+    'Замена тормозной жидкости',
+    'Замена тормозных дисков',
+    'Замена тормозных дисков задней оси',
+    'Замена тормозных дисков передней оси',
+    'Заправка автокондиционера',
+    'Керамическое покрытие',
+    'Комплексная диагностика ходовой части',
+    'Комплексный детейлинг',
+    'Мойка «Люкс»',
+    'Мойка «Стандарт»',
+    'Мойка «Экстра»',
+    'Мойка двигателя',
+    'Мойка двигателя двухэтапная',
+    'Мойка днища',
+    'Мойка кузова',
+    'Мойка предпродажная',
+    'Нанесение герметика на диск',
+    'Нанесение жидкого воска',
+    'Обработка арок',
+    'Обработка кузова жидким полимером (Hydro Shine)',
+    'Озонирование салона и кондиционера',
+    'Озонирование салона и кондиционера (AIR FIT)',
+    'Осмотр вмятины перед ремонтом',
+    'Покрытие «Жидкое стекло»',
+    'Покрытие горячим жидким воском',
+    'Полировка кузова',
+    'Полировка фар',
+    'Проверка аккумулятора',
+    'Проверка кузова перед покупкой',
+    'Проверка лакокрасочного покрытия',
+    'Проверка углов установки колёс',
+    'Протирка стёкол',
+    'Прочистка дроссельной заслонки',
+    'Прочистка форсунок',
+    'Расширенная диагностика ДВС и электронных систем',
+    'Регулировка углов установки колёс',
+    'Ремонт покрышки грибком',
+    'Ремонт покрышки жгутом',
+    'Сканирование ошибок автомобиля',
+    'Смазка шлицевых соединений и крестовин',
+    'Технический осмотр транспортного средства',
+    'Уборка багажника',
+    'Установка вентиля бескамерной шины',
+    'Установка камеры колеса',
+    'Химчистка салона',
+    'Чернение резины',
+    'Чистка салона пылесосом',
+    'Шиномонтаж (сезонная смена)',
+    'Шиномонтаж Run Flat',
+    'Шиномонтаж низкопрофильной резины',
+    'Экспресс-мойка',
+])
+
 
 def build_defaults() -> List[tuple]:
-    """Базовый каталог: (категория, название, иконка, режим, км, мес).
-
-    Обобщён по публичному каталогу FIT SERVICE (fitauto.ru/booking):
-    без подтипов авто (грузовик/мото и т.п.) и без цен — цены вводит сам мастер.
-    Интервалы — общепринятые регламенты, мастер может менять и удалять.
+    """Базовый каталог (30 услуг): ТО, мотор, тормоза, подвеска, ПО.
+    Цены — средние по рынку для BMW (работа, без запчастей). Мастер может менять.
     """
     return [
-        # ---------- Жидкости и фильтры ----------
-        ("oil",            "Замена масла и масляного фильтра", "🛢️", RuleMode.both, 10000, 12),
-        ("filters",        "Замена воздушного фильтра",         "💨", RuleMode.both, 15000, 12),
-        ("filters",        "Замена салонного фильтра",          "🌬️", RuleMode.interval_km, 15000, None),
-        ("filters",        "Замена топливного фильтра",         "⛽", RuleMode.interval_km, 30000, None),
-        ("fluids",         "Замена тормозной жидкости",         "🧪", RuleMode.both, 30000, 24),
-        ("fluids",         "Замена охлаждающей жидкости",       "🧪", RuleMode.interval_months, None, 36),
-        ("fluids",         "Замена жидкости ГУР",               "💧", RuleMode.interval_km, 60000, None),
-        # ---------- Двигатель ----------
-        ("diagnostics",    "Диагностика ДВС и электронных систем", "💻", RuleMode.interval_months, None, 12),
-        ("engine",         "Прочистка дроссельной заслонки",    "🌀", RuleMode.interval_km, 40000, None),
-        ("engine",         "Прочистка форсунок",                "🔧", RuleMode.interval_km, 40000, None),
-        # ---------- Ходовая часть ----------
-        ("suspension",     "Диагностика ходовой части",         "🔍", RuleMode.interval_km, 20000, 12),
-        ("suspension",     "Замена амортизаторов передней подвески", "🔧", RuleMode.interval_km, 80000, None),
-        ("suspension",     "Замена амортизаторов задней подвески",   "🔧", RuleMode.interval_km, 80000, None),
-        ("suspension",     "Замена опоры стойки/амортизатора",  "🔧", RuleMode.interval_km, 80000, None),
-        ("suspension",     "Замена пыльника/отбойника амортизатора", "🔧", RuleMode.interval_km, 80000, None),
-        ("suspension",     "Замена пружины/рессоры подвески",   "🔧", RuleMode.interval_km, 100000, None),
-        ("inspection",     "Технический осмотр транспортного средства", "📋", RuleMode.interval_months, None, 12),
-        # ---------- Рулевое управление ----------
-        ("steering",       "Замена рулевой тяги",               "🔩", RuleMode.interval_km, 80000, None),
-        ("steering",       "Замена пыльника рулевой рейки",     "🔩", RuleMode.interval_km, 60000, None),
-        # ---------- Тормозная система ----------
-        ("brakes",         "Диагностика тормозной системы",     "🛑", RuleMode.interval_km, 20000, 12),
-        ("brakes",         "Замена передних тормозных колодок", "🛞", RuleMode.interval_km, 40000, None),
-        ("brakes",         "Замена задних тормозных колодок",   "🛞", RuleMode.interval_km, 60000, None),
-        ("brakes",         "Замена задних барабанных колодок",  "🛞", RuleMode.interval_km, 80000, None),
-        ("brakes",         "Замена тормозных дисков передней оси", "🛞", RuleMode.interval_km, 80000, None),
-        ("brakes",         "Замена тормозных дисков задней оси",   "🛞", RuleMode.interval_km, 100000, None),
-        ("brakes",         "Замена тормозного шланга",          "🔧", RuleMode.interval_km, 80000, None),
-        # ---------- Кондиционер и отопление ----------
-        ("climate",        "Диагностика системы кондиционирования", "❄️", RuleMode.interval_months, None, 24),
-        ("climate",        "Диагностика системы отопления",     "🌡️", RuleMode.interval_months, None, 24),
-        ("climate",        "Заправка автокондиционера",         "❄️", RuleMode.interval_months, None, 24),
-        ("climate",        "Дезинфекция системы кондиционирования", "🧴", RuleMode.interval_months, None, 12),
-        ("climate",        "Озонирование салона и кондиционера", "🌿", RuleMode.interval_months, None, 12),
-        # ---------- Углы установки колёс ----------
-        ("alignment",      "Проверка углов установки колёс",    "📐", RuleMode.interval_km, 20000, 12),
-        ("alignment",      "Регулировка углов установки колёс", "📐", RuleMode.interval_km, 20000, 12),
-        # ---------- Трансмиссия ----------
-        ("transmission",   "Замена масла в АКПП (без снятия поддона)", "⚙️", RuleMode.interval_km, 60000, None),
-        ("transmission",   "Замена масла в АКПП (со снятием поддона)",  "⚙️", RuleMode.interval_km, 60000, None),
-        ("transmission",   "Замена масла в МКПП",               "⚙️", RuleMode.interval_km, 80000, None),
-        ("transmission",   "Замена жидкости вариатора",         "⚙️", RuleMode.interval_km, 60000, None),
-        ("transmission",   "Замена масла в переднем редукторе", "⚙️", RuleMode.interval_km, 60000, None),
-        ("transmission",   "Замена масла в заднем редукторе",   "⚙️", RuleMode.interval_km, 60000, None),
-        ("transmission",   "Замена масла раздаточной коробки",  "⚙️", RuleMode.interval_km, 60000, None),
-        ("transmission",   "Смазка шлицевых соединений и крестовин", "🛠️", RuleMode.interval_km, 60000, None),
-        # ---------- Прочее ТО ----------
-        ("spark_plugs",    "Замена свечей зажигания",           "⚡", RuleMode.interval_km, 30000, None),
-        ("timing",         "Замена ремня ГРМ",                  "⏱️", RuleMode.interval_km, 90000, None),
-        ("battery",        "Проверка аккумулятора",             "🔋", RuleMode.interval_months, None, 12),
-        # ---------- Шиномонтаж ----------
-        ("tires",          "Шиномонтаж (сезонная смена)",       "🆚", RuleMode.seasonal, None, None),
-        ("tires",          "Шиномонтаж Run Flat",               "🆚", RuleMode.seasonal, None, None),
-        ("tires",          "Шиномонтаж низкопрофильной резины", "🆚", RuleMode.seasonal, None, None),
-        ("tires",          "Балансировка колёс",                "⚖️", RuleMode.interval_km, 15000, None),
-        # ---------- Автомойка / детейлинг ----------
-        ("wash",           "Мойка кузова",                      "🚿", RuleMode.interval_months, None, 1),
-        ("wash",           "Мойка днища",                       "🧽", RuleMode.seasonal, None, None),
-        ("interior",       "Химчистка салона",                  "🧴", RuleMode.interval_months, None, 12),
-        ("detailing",      "Комплексный детейлинг",             "✨", RuleMode.seasonal, None, None),
-        ("polish",         "Полировка кузова",                  "🪞", RuleMode.interval_months, None, 12),
-        ("ceramic",        "Керамическое покрытие",             "💎", RuleMode.interval_months, None, 24),
-        ("headlights",     "Полировка фар",                     "🔦", RuleMode.interval_months, None, 12),
-        ("anti_corrosion", "Антикор днища",                     "🛡️", RuleMode.interval_months, None, 18),
-        ("anti_corrosion", "Обработка арок",                    "🧱", RuleMode.interval_months, None, 18),
-        # ---------- FIT SERVICE: расширение каталога ----------
-        ("diagnostics",    "Сканирование ошибок автомобиля",    "🔌", RuleMode.interval_months, None, 12),
-        ("diagnostics",    "Расширенная диагностика ДВС и электронных систем", "💻", RuleMode.interval_months, None, 12),
-        ("diagnostics",    "Диагностика дизельного двигателя",  "💻", RuleMode.interval_months, None, 12),
-        ("diagnostics",    "Комплексная диагностика ходовой части", "🔍", RuleMode.interval_months, None, 12),
-        ("diagnostics",    "Диагностика системы охлаждения",    "🌡️", RuleMode.interval_months, None, 12),
-        ("engine",         "Аппаратная прочистка форсунок",     "🌀", RuleMode.interval_km, 40000, None),
-        ("fluids",         "Замена охлаждающей жидкости с промывкой", "🧪", RuleMode.interval_months, None, 36),
-        ("suspension",     "Замена амортизатора передней подвески (сложная)", "🔧", RuleMode.interval_km, 80000, None),
-        ("suspension",     "Замена пыльника/отбойника амортизатора (сложная)", "🔧", RuleMode.interval_km, 80000, None),
-        ("suspension",     "Замена опоры стойки/амортизатора (сложная)", "🔧", RuleMode.interval_km, 80000, None),
-        ("steering",       "Замена правой рулевой тяги",        "🔩", RuleMode.interval_km, 80000, None),
-        ("brakes",         "Замена тормозных дисков",           "🛞", RuleMode.interval_km, 80000, None),
-        ("brakes",         "Замена заднего тормозного шланга",  "🔧", RuleMode.interval_km, 80000, None),
-        ("transmission",   "Замена масла в вариаторе (со снятием поддона)", "⚙️", RuleMode.interval_km, 60000, None),
-        ("tires",          "Ремонт покрышки грибком",           "🩹", RuleMode.manual, None, None),
-        ("tires",          "Ремонт покрышки жгутом",            "🩹", RuleMode.manual, None, None),
-        ("tires",          "Установка вентиля бескамерной шины","🆚", RuleMode.manual, None, None),
-        ("tires",          "Установка камеры колеса",           "🆚", RuleMode.manual, None, None),
-        ("tires",          "Нанесение герметика на диск",       "🧴", RuleMode.manual, None, None),
-        ("wash",           "Мойка «Стандарт»",                  "🚿", RuleMode.interval_months, None, 1),
-        ("wash",           "Мойка «Экстра»",                    "🚿", RuleMode.interval_months, None, 1),
-        ("wash",           "Мойка «Люкс»",                      "🚿", RuleMode.interval_months, None, 1),
-        ("wash",           "Экспресс-мойка",                    "💦", RuleMode.interval_months, None, 1),
-        ("wash",           "Мойка предпродажная",               "🚗", RuleMode.manual, None, None),
-        ("wash",           "Мойка двигателя",                   "🔧", RuleMode.interval_months, None, 12),
-        ("wash",           "Мойка двигателя двухэтапная",       "🔧", RuleMode.interval_months, None, 12),
-        ("interior",       "Чистка салона пылесосом",           "🧹", RuleMode.interval_months, None, 3),
-        ("interior",       "Уборка багажника",                  "🧹", RuleMode.interval_months, None, 3),
-        ("interior",       "Протирка стёкол",                   "🪟", RuleMode.interval_months, None, 1),
-        ("interior",       "Озонирование салона и кондиционера (AIR FIT)", "🌿", RuleMode.interval_months, None, 12),
-        ("ceramic",        "Покрытие «Жидкое стекло»",          "💧", RuleMode.interval_months, None, 12),
-        ("ceramic",        "Покрытие горячим жидким воском",    "🔥", RuleMode.interval_months, None, 6),
-        ("ceramic",        "Нанесение жидкого воска",           "🕯️", RuleMode.interval_months, None, 3),
-        ("ceramic",        "Обработка кузова жидким полимером (Hydro Shine)", "💎", RuleMode.interval_months, None, 12),
-        ("ceramic",        "Гидрофобное покрытие лобового стекла", "🌧️", RuleMode.interval_months, None, 12),
-        ("ceramic",        "Гидрофобное покрытие всех стёкол",  "🌧️", RuleMode.interval_months, None, 12),
-        ("detailing",      "Чернение резины",                   "🖤", RuleMode.interval_months, None, 3),
-        ("detailing",      "Проверка кузова перед покупкой",    "🔎", RuleMode.manual, None, None),
-        ("detailing",      "Проверка лакокрасочного покрытия",  "🔎", RuleMode.manual, None, None),
-        ("inspection",     "Осмотр вмятины перед ремонтом",     "👁️", RuleMode.manual, None, None),
+        ("oil", 'Замена масла и масляного фильтра', "🛢️", RuleMode.both, 10000, 12, 4500),
+        ("filters", 'Замена воздушного фильтра', "💨", RuleMode.interval_km, 15000, None, 1500),
+        ("filters", 'Замена салонного фильтра', "🌬️", RuleMode.interval_km, 15000, None, 1800),
+        ("filters", 'Замена топливного фильтра', "⛽", RuleMode.interval_km, 40000, None, 4500),
+        ("fluids", 'Замена тормозной жидкости', "🧪", RuleMode.both, 30000, 24, 3500),
+        ("fluids", 'Замена охлаждающей жидкости', "🧪", RuleMode.interval_months, None, 36, 5500),
+        ("spark_plugs", 'Замена свечей зажигания', "⚡", RuleMode.interval_km, 40000, None, 6000),
+        ("inspection", 'Плановое ТО', "📋", RuleMode.both, 15000, 12, 3500),
+        ("engine", 'Компьютерная диагностика ДВС', "💻", RuleMode.interval_months, None, 12, 3000),
+        ("engine", 'Прочистка дроссельной заслонки', "🌀", RuleMode.interval_km, 40000, None, 4500),
+        ("engine", 'Прочистка форсунок', "💧", RuleMode.interval_km, 40000, None, 7000),
+        ("timing", 'Замена цепи/ремня ГРМ', "⏱️", RuleMode.interval_km, 100000, None, 28000),
+        ("battery", 'Проверка / замена АКБ', "🔋", RuleMode.interval_months, None, 12, 1500),
+        ("brakes", 'Замена передних тормозных колодок', "🛞", RuleMode.interval_km, 40000, None, 5500),
+        ("brakes", 'Замена задних тормозных колодок', "🛞", RuleMode.interval_km, 60000, None, 5000),
+        ("brakes", 'Замена передних тормозных дисков', "🛞", RuleMode.interval_km, 80000, None, 9000),
+        ("brakes", 'Замена задних тормозных дисков', "🛞", RuleMode.interval_km, 100000, None, 8000),
+        ("brakes", 'Диагностика тормозной системы', "🛑", RuleMode.both, 20000, 12, 2000),
+        ("suspension", 'Диагностика ходовой части', "🔍", RuleMode.both, 20000, 12, 2500),
+        ("suspension", 'Замена амортизаторов (за ось)', "🔧", RuleMode.interval_km, 90000, None, 10000),
+        ("suspension", 'Замена рычагов / сайлентблоков', "🔧", RuleMode.interval_km, 80000, None, 9000),
+        ("suspension", 'Замена ступичного подшипника', "🔧", RuleMode.interval_km, 100000, None, 7500),
+        ("steering", 'Замена рулевой тяги / наконечника', "🔩", RuleMode.interval_km, 80000, None, 4500),
+        ("alignment", 'Развал-схождение', "📐", RuleMode.both, 20000, 12, 5000),
+        ("transmission", 'Замена масла АКПП (ZF)', "⚙️", RuleMode.interval_km, 60000, None, 12000),
+        ("transmission", 'Замена масла МКПП', "⚙️", RuleMode.interval_km, 80000, None, 5500),
+        ("tires", 'Шиномонтаж (комплект)', "🆚", RuleMode.seasonal, None, None, 6000),
+        ("climate", 'Заправка кондиционера', "❄️", RuleMode.interval_months, None, 24, 4500),
+        ("diagnostics", 'Обновление ПО / программирование BMW', "💾", RuleMode.interval_months, None, 12, 8000),
+        ("diagnostics", 'Кодирование скрытых функций', "⚙️", RuleMode.manual, None, None, 5000),
     ]
 
 
@@ -171,30 +189,28 @@ class TemplateCreate(BaseModel):
 
 
 def ensure_default_templates(db: Session, master: User) -> List[ServiceTemplate]:
-    """Досоздаёт недостающие сценарии из каталога (без дублей по названию)."""
-    existing = db.query(ServiceTemplate).filter_by(owner_id=master.id).all()
-    if not existing:
-        for i, (stype, title, emoji, mode, km, months) in enumerate(DEFAULTS):
-            db.add(
-                ServiceTemplate(
-                    owner_id=master.id,
-                    service_type=ServiceType(stype),
-                    title=title,
-                    emoji=emoji,
-                    mode=mode,
-                    interval_km=km,
-                    interval_months=months,
-                    sort_order=i,
-                )
-            )
-        db.commit()
-        return db.query(ServiceTemplate).filter_by(owner_id=master.id).order_by(ServiceTemplate.sort_order).all()
+    """Приводит каталог мастера к базовым 30 услугам.
 
-    # У мастера уже есть свои сценарии — доводим каталог до полного, не трогая существующие.
-    have = {t.title.lower() for t in existing}
-    next_order = max((t.sort_order for t in existing), default=0) + 1
+    - Старые каталожные услуги (LEGACY_TITLES) удаляются.
+    - Недостающие из нового каталога — создаются с ценами.
+    - Услуги, созданные мастером вручную (не из старого каталога), сохраняются.
+    """
+    existing = db.query(ServiceTemplate).filter_by(owner_id=master.id).all()
+
+    # 1) удаляем прежние каталожные услуги
+    legacy_lower = {t.lower() for t in LEGACY_TITLES}
+    for tpl in list(existing):
+        if tpl.title.lower() in legacy_lower:
+            db.delete(tpl)
+    if existing:
+        db.flush()
+
+    # 2) создаём/дополняем новыми
+    current = db.query(ServiceTemplate).filter_by(owner_id=master.id).all()
+    have = {t.title.lower() for t in current}
+    next_order = max((t.sort_order for t in current), default=-1) + 1
     added = False
-    for stype, title, emoji, mode, km, months in DEFAULTS:
+    for stype, title, emoji, mode, km, months, price in DEFAULTS:
         if title.lower() in have:
             continue
         db.add(
@@ -206,12 +222,13 @@ def ensure_default_templates(db: Session, master: User) -> List[ServiceTemplate]
                 mode=mode,
                 interval_km=km,
                 interval_months=months,
+                price=price,
                 sort_order=next_order,
             )
         )
         next_order += 1
         added = True
-    if added:
+    if added or existing:
         db.commit()
     return db.query(ServiceTemplate).filter_by(owner_id=master.id).order_by(ServiceTemplate.sort_order).all()
 
