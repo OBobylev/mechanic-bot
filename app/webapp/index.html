@@ -1127,7 +1127,13 @@ function whenTelegramReady(cb, tries = 0) {
 }
 
 whenTelegramReady(function (webapp) {
-  if (webapp) { webapp.ready(); webapp.expand(); }
+  // Все вызовы Telegram API оборачиваем: в Desktop/Web-клиенте часть методов может
+  // отсутствовать или бросать исключение — это не должно ломать запуск.
+  const safe = (fn) => { try { if (typeof fn === 'function') fn(); } catch (e) { console.warn('tg api:', e); } };
+  if (webapp) {
+    safe(() => webapp.ready && webapp.ready());
+    safe(() => webapp.expand && webapp.expand());
+  }
   if (!webapp) {
     document.getElementById('main').innerHTML =
       '<div class="empty"><div class="ico">📡</div><p>Не удалось загрузить Telegram.<br>Проверьте интернет и нажмите «Перезагрузить».</p>' +
@@ -1135,8 +1141,13 @@ whenTelegramReady(function (webapp) {
     return;
   }
   if (!initData()) {
+    const w = window.Telegram && window.Telegram.WebApp;
+    const diag = w
+      ? `platform: ${w.platform || '—'}, version: ${w.version || '—'}, initData: пусто`
+      : 'Telegram.WebApp не загружен';
     document.getElementById('main').innerHTML =
       '<div class="empty"><div class="ico">🔒</div><p>Нет доступа Telegram — откройте приложение через кнопку в боте (не по прямой ссылке).</p>' +
+      `<p style="font-size:11px;margin-top:10px;opacity:.6">${diag}</p>` +
       '<button class="btn secondary" style="margin-top:14px;max-width:220px;margin-left:auto;margin-right:auto" onclick="location.reload()">Обновить</button></div>';
     return;
   }
