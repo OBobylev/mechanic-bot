@@ -390,10 +390,6 @@
 const tg = window.Telegram?.WebApp;
 const API = window.location.origin;
 
-function initData() {
-  const w = window.Telegram && window.Telegram.WebApp;
-  return (w && w.initData) || (tg && tg.initData) || '';
-}
 
 async function api(path, opts = {}) {
   const res = await fetch(API + path, {
@@ -1583,39 +1579,46 @@ function humanDate(iso) {
 }
 
 // ---------- BOOT ----------
-function whenTelegramReady(cb, tries = 0) {
-  // Скрипт telegram-web-app.js мог не успеть выполниться — ждём до 3 секунд.
-  if (window.Telegram && window.Telegram.WebApp) {
-    cb(window.Telegram.WebApp);
-  } else if (tries < 30) {
-    setTimeout(() => whenTelegramReady(cb, tries + 1), 100);
-  } else {
-    cb(null);
+// Telegram передаёт данные в URL-хэше (#tgWebAppData=...). Читаем их напрямую,
+// чтобы приложение работало, даже если telegram-web-app.js не загрузился (веб-версия).
+function initDataFromUrl() {
+  const hash = window.location.hash.slice(1);
+  const search = window.location.search.slice(1);
+  for (const raw of [hash, search]) {
+    if (!raw) continue;
+    const p = new URLSearchParams(raw);
+    const d = p.get('tgWebAppData');
+    if (d) return d;
   }
+  return '';
+}
+
+function initData() {
+  const w = window.Telegram && window.Telegram.WebApp;
+  return (w && w.initData) || initDataFromUrl() || '';
+}
+
+// Ждём скрипт Telegram, но не блокируемся, если его нет.
+function whenTelegramReady(cb, tries = 0) {
+  if (window.Telegram && window.Telegram.WebApp) return cb(window.Telegram.WebApp);
+  if (tries === 0 && initDataFromUrl()) {
+    // Данные есть в URL — работаем с упрощённой заглушкой API.
+    return cb({ __fallback: true, initData: initDataFromUrl(), expand() {}, ready() {} });
+  }
+  if (tries < 15) return setTimeout(() => whenTelegramReady(cb, tries + 1), 150);
+  cb(null);
 }
 
 whenTelegramReady(function (webapp) {
-  // Все вызовы Telegram API оборачиваем: в Desktop/Web-клиенте часть методов может
-  // отсутствовать или бросать исключение — это не должно ломать запуск.
   const safe = (fn) => { try { if (typeof fn === 'function') fn(); } catch (e) { console.warn('tg api:', e); } };
   if (webapp) {
     safe(() => webapp.ready && webapp.ready());
     safe(() => webapp.expand && webapp.expand());
-  }
-  if (!webapp) {
-    document.getElementById('main').innerHTML =
-      '<div class="empty"><div class="ico">!</div><p>Не удалось загрузить Telegram.<br>Проверьте интернет и нажмите «Перезагрузить».</p>' +
-      '<button class="btn secondary" style="margin-top:14px;max-width:220px;margin-left:auto;margin-right:auto" onclick="location.reload()">Перезагрузить</button></div>';
-    return;
+    safe(() => webapp.setHeaderColor && webapp.setHeaderColor('#ffffff'));
   }
   if (!initData()) {
-    const w = window.Telegram && window.Telegram.WebApp;
-    const diag = w
-      ? `platform: ${w.platform || '—'}, version: ${w.version || '—'}, initData: пусто`
-      : 'Telegram.WebApp не загружен';
     document.getElementById('main').innerHTML =
-      '<div class="empty"><div class="ico">!</div><p>Нет доступа Telegram — откройте приложение через кнопку в боте (не по прямой ссылке).</p>' +
-      `<p style="font-size:11px;margin-top:10px;opacity:.6">${diag}</p>` +
+      '<div class="empty"><div class="ico">!</div><p>Нет доступа Telegram. Откройте приложение кнопкой в боте.</p>' +
       '<button class="btn secondary" style="margin-top:14px;max-width:220px;margin-left:auto;margin-right:auto" onclick="location.reload()">Обновить</button></div>';
     return;
   }
