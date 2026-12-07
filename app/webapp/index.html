@@ -1119,6 +1119,58 @@ async function saveClientEdit(clientId) {
   }
 }
 
+
+// ---------- MULTI SERVICE PICKER (общий для всех форм) ----------
+function svcPickerHTML(listId, selId, selected) {
+  return `
+    <div class="svc-list" id="${listId}"></div>
+    <div class="field" style="margin-top:8px">
+      <select id="${selId}">${serviceOptions()}</select>
+    </div>
+    <button type="button" class="btn secondary" style="margin-bottom:12px"
+      onclick="svcPickerAdd('${listId}','${selId}')">＋ Добавить услугу</button>`;
+}
+
+function svcPickerRender(listId, selected) {
+  const box = document.getElementById(listId);
+  if (!box) return;
+  if (!selected.length) {
+    box.innerHTML = '<div class="svc-empty">Услуги не выбраны</div>';
+    return;
+  }
+  const opts = (templates && templates.length) ? templates : [];
+  box.innerHTML = selected.map((v, i) => {
+    const t = opts.find(x => x.service_type === v);
+    const label = t ? (t.emoji || '🔧') + ' ' + t.title : (TYPE_LABEL[v] || v);
+    return `<div class="svc-chip">${esc(label)}
+      <button type="button" class="svc-x"
+        onclick="svcPickerRemove('${listId}',${i})">×</button></div>`;
+  }).join('');
+}
+
+function svcPickerAdd(listId, selId) {
+  const sel = document.getElementById(selId);
+  if (!sel) return;
+  const v = sel.value;
+  if (!window._pickers[listId]) window._pickers[listId] = [];
+  if (!window._pickers[listId].includes(v)) window._pickers[listId].push(v);
+  svcPickerRender(listId, window._pickers[listId]);
+}
+
+function svcPickerRemove(listId, i) {
+  window._pickers[listId].splice(i, 1);
+  svcPickerRender(listId, window._pickers[listId]);
+}
+
+function svcPickerSet(listId, values) {
+  window._pickers[listId] = [...new Set(values)];
+  svcPickerRender(listId, window._pickers[listId]);
+}
+
+function svcPickerGet(listId) { return window._pickers[listId] || []; }
+
+window._pickers = {};
+
 // ---------- ADD VISIT ----------
 let currentClientId = null;
 
@@ -1147,25 +1199,33 @@ async function openAddVisit(clientId, presetType) {
   const types = serviceOptions(presetType);
   document.getElementById('sheetTitle').textContent = 'Новый визит';
   document.getElementById('sheetBody').innerHTML = `
-    <div class="field"><label>Услуга</label><select id="vType">${types}</select></div>
+    <label style="font-size:12.5px;color:var(--text-2);font-weight:500;display:block;margin-bottom:7px">Услуги</label>
+    <div id="vSvcList" class="svc-list"></div>
+    <div class="field" style="margin-top:8px"><select id="vSvcSel">${types}</select></div>
+    <button type="button" class="btn secondary" style="margin-bottom:12px" onclick="svcPickerAdd('vSvcList','vSvcSel')">＋ Добавить услугу</button>
     <div class="field-row">
       <div class="field"><label>Дата</label><input id="vDate" type="date"></div>
       <div class="field"><label>Пробег, км</label><input id="vKm" inputmode="numeric" placeholder="опционально"></div>
     </div>
     <div class="field"><label>Стоимость, ₽</label><input id="vPrice" inputmode="numeric" placeholder="опционально"></div>
     <div class="field"><label>Заметка</label><textarea id="vNotes" rows="2" placeholder="что угодно: детали, запчасти, договорённости"></textarea></div>
-    <p class="form-note">Дата сегодня/в будущем — добавится как план. Прошлая — как состоявшийся визит. Заметка сохранится в истории.</p>
+    <p class="form-note">Дата сегодня/в будущем — план. Прошлая — состоявшийся визит.</p>
     <button class="btn primary" onclick="submitVisit(null)">Сохранить</button>
   `;
   document.getElementById('vDate').value = todayISO();
+  svcPickerSet('vSvcList', presetType ? [presetType] : []);
   document.getElementById('backdrop').classList.add('open');
 }
 
-function plannedDone(visitId, clientId, serviceType) {
+async function plannedDone(visitId, clientId, serviceType) {
   currentClientId = clientId;
+  await ensureTemplates();
   document.getElementById('sheetTitle').textContent = 'Визит состоялся';
   document.getElementById('sheetBody').innerHTML = `
-    <div class="field"><label>Услуга</label><select id="vType"><option value="${serviceType}" selected>${TYPE_LABEL[serviceType] || 'Работа'}</option></select></div>
+    <label style="font-size:12.5px;color:var(--text-2);font-weight:500;display:block;margin-bottom:7px">Услуги (можно добавить или убрать)</label>
+    <div id="vSvcList" class="svc-list"></div>
+    <div class="field" style="margin-top:8px"><select id="vSvcSel">${serviceOptions(serviceType)}</select></div>
+    <button type="button" class="btn secondary" style="margin-bottom:12px" onclick="svcPickerAdd('vSvcList','vSvcSel')">＋ Добавить услугу</button>
     <div class="field-row">
       <div class="field"><label>Дата</label><input id="vDate" type="date"></div>
       <div class="field"><label>Пробег, км</label><input id="vKm" inputmode="numeric" placeholder="опционально"></div>
@@ -1175,12 +1235,15 @@ function plannedDone(visitId, clientId, serviceType) {
     <button class="btn primary" onclick="submitVisit(${visitId})">Визит был</button>
   `;
   document.getElementById('vDate').value = todayISO();
+  svcPickerSet('vSvcList', [serviceType]);
   document.getElementById('backdrop').classList.add('open');
 }
 
 async function submitVisit(plannedId) {
+  const list = svcPickerGet('vSvcList');
+  if (!list.length) { toast('Добавьте хотя бы одну услугу'); return; }
   const payload = {
-    service_type: document.getElementById('vType').value,
+    services: list,
     done_at: document.getElementById('vDate').value || null,
     mileage: parseInt(document.getElementById('vKm').value.replace(/\s/g, '')) || null,
     price: parseInt(document.getElementById('vPrice').value.replace(/\s/g, '')) || null,
@@ -1194,6 +1257,7 @@ async function submitVisit(plannedId) {
     const res = await api(url, { method: 'POST', body: JSON.stringify(payload) });
     closeSheet();
     if (res.planned) toast('Добавлено в напоминания на ' + humanDate(payload.done_at));
+    else if (res.next_dues && res.next_dues.length > 1) toast('Записано услуг: ' + list.length + '. Напоминания пересчитаны');
     else toast(res.next_due ? 'Записано. Напомню примерно ' + humanDate(res.next_due) : 'Визит сохранён');
     openClient(currentClientId);
   } catch (e) {
@@ -1319,11 +1383,12 @@ function openAddClient() {
     </div>
 
     <div class="section-title" style="margin-left:0">Что уже сделали</div>
-    <div id="fServicesList" class="svc-list"></div>
+    <div id="cSvcList" class="svc-list"></div>
     <div class="field" style="margin-top:8px">
-      <select id="fService">${serviceOptions()}</select>
+      <select id="cSvcSel">${serviceOptions()}</select>
     </div>
-    <button class="btn secondary" style="margin-bottom:12px" onclick="addClientService(this)">＋ Добавить услугу</button>
+    <button type="button" class="btn secondary" style="margin-bottom:12px"
+      onclick="svcPickerAdd('cSvcList','cSvcSel')">＋ Добавить услугу</button>
 
     <div class="field-row">
       <div class="field"><label>Дата</label><input id="fDate" type="date"></div>
@@ -1335,12 +1400,12 @@ function openAddClient() {
   `;
   const d = new Date(); const iso = localISO(d);
   document.getElementById('fDate').value = iso;
-  window._clientSvcs = [];
+  svcPickerSet('cSvcList', []);
   window.scrollTo(0, 0);
   ensureTemplates().then(() => {
-    const sel = document.getElementById('fService');
+    const sel = document.getElementById('cSvcSel');
     if (sel) sel.innerHTML = serviceOptions();
-    renderClientSvcs();
+    svcPickerRender('cSvcList', svcPickerGet('cSvcList'));
   });
 }
 
@@ -1387,7 +1452,7 @@ async function submitClient() {
     car_model: document.getElementById('fModel').value.trim() || null,
     car_year: numOrNull('fYear'),
     mileage: numOrNull('fKm'),
-    services: (window._clientSvcs || []).map(t => ({ service_type: t })),
+    services: svcPickerGet('cSvcList').map(t => ({ service_type: t })),
     done_at: document.getElementById('fDate').value || null,
     price: numOrNull('fPrice'),
     remind: document.getElementById('fRemind').checked,

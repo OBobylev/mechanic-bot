@@ -171,12 +171,26 @@ def _upsert_rule(db: Session, client: Client, vehicle: Optional[Vehicle], stype:
 
 
 class NewVisit(BaseModel):
-    service_type: ServiceType
+    # одна или несколько услуг за визит
+    services: List[str] = []
+    service_type: Optional[ServiceType] = None   # совместимость со старым форматом
     done_at: Optional[date] = None
     mileage: Optional[int] = None
     price: Optional[int] = None
     notes: Optional[str] = None
     remind: bool = True
+
+    def types(self) -> List[ServiceType]:
+        raw = [*self.services]
+        if not raw and self.service_type:
+            raw = [self.service_type.value]
+        out: List[ServiceType] = []
+        for t in raw:
+            try:
+                out.append(ServiceType(t))
+            except ValueError:
+                continue
+        return out or [ServiceType.oil]
 
 
 @router.post("/clients/{client_id}/visits", status_code=201)
@@ -186,10 +200,9 @@ def add_visit(
     db: Session = Depends(get_db),
     master: User = Depends(current_master),
 ) -> dict:
-    """Добавить визит клиенту.
+    """Добавить визит (одна или несколько услуг).
 
-    Если дата в будущем — сохраняется как планируемый визит.
-    Иначе — как состоявшийся факт, с пересчётом напоминания.
+    Сегодня/будущая дата — планы; прошедшая — факты с пересчётом напоминаний.
     """
     client = db.get(Client, client_id)
     if not client or client.owner_id != master.id:
@@ -197,36 +210,44 @@ def add_visit(
 
     vehicle = db.query(Vehicle).filter_by(client_id=client.id).first()
     done_at = payload.done_at or date.today()
+    types = payload.types()
 
-    # Сегодня и позже → это план/запись, а не состоявшийся визит.
-    # «Был» возможен только для прошедших дат.
+    # Сегодня и позже → планы
     if done_at >= date.today():
-        db.add(PlannedVisit(
-            client_id=client.id,
-            service_type=payload.service_type,
-            planned_for=done_at,
-            slot_note=(payload.notes or None) [:120] if payload.notes else None,
-            notes=payload.notes or None,
-            confirmed=False,
-        ))
+        for stype in types:
+            db.add(PlannedVisit(
+                client_id=client.id,
+                service_type=stype,
+                planned_for=done_at,
+                slot_note=(payload.notes or None)[:120] if payload.notes else None,
+                notes=payload.notes or None,
+                confirmed=False,
+            ))
         db.commit()
         return {"ok": True, "planned": True, "next_due": None}
 
-    db.add(Service(
-        client_id=client.id,
-        vehicle_id=vehicle.id if vehicle else None,
-        service_type=payload.service_type,
-        done_at=done_at,
-        mileage=payload.mileage,
-        price=payload.price,
-        notes=payload.notes,
-    ))
+    # Прошедшая дата → факты
+    for stype in types:
+        db.add(Service(
+            client_id=client.id,
+            vehicle_id=vehicle.id if vehicle else None,
+            service_type=stype,
+            done_at=done_at,
+            mileage=payload.mileage,
+            price=payload.price,
+            notes=payload.notes,
+        ))
     if vehicle and payload.mileage:
         vehicle.current_mileage = payload.mileage
     db.commit()
 
-    next_due = _upsert_rule(db, client, vehicle, payload.service_type) if payload.remind else None
-    return {"ok": True, "next_due": next_due.isoformat() if next_due else None}
+    next_dues = []
+    if payload.remind:
+        for stype in types:
+            due = _upsert_rule(db, client, vehicle, stype)
+            if due:
+                next_dues.append(due.isoformat())
+    return {"ok": True, "next_due": (next_dues[0] if next_dues else None), "next_dues": next_dues}
 
 
 @router.post("/planned/{visit_id}/done", status_code=200)
@@ -246,23 +267,30 @@ def planned_done(
 
     vehicle = db.query(Vehicle).filter_by(client_id=client.id).first()
     done_at = payload.done_at or date.today()
+    types = payload.types()
 
-    db.add(Service(
-        client_id=client.id,
-        vehicle_id=vehicle.id if vehicle else None,
-        service_type=planned.service_type,
-        done_at=done_at,
-        mileage=payload.mileage,
-        price=payload.price,
-        notes=payload.notes or planned.notes,
-    ))
+    for stype in types:
+        db.add(Service(
+            client_id=client.id,
+            vehicle_id=vehicle.id if vehicle else None,
+            service_type=stype,
+            done_at=done_at,
+            mileage=payload.mileage,
+            price=payload.price,
+            notes=payload.notes or planned.notes,
+        ))
     if vehicle and payload.mileage:
         vehicle.current_mileage = payload.mileage
     db.delete(planned)
     db.commit()
 
-    next_due = _upsert_rule(db, client, vehicle, planned.service_type) if payload.remind else None
-    return {"ok": True, "next_due": next_due.isoformat() if next_due else None}
+    next_dues = []
+    if payload.remind:
+        for stype in types:
+            due = _upsert_rule(db, client, vehicle, stype)
+            if due:
+                next_dues.append(due.isoformat())
+    return {"ok": True, "next_due": (next_dues[0] if next_dues else None), "next_dues": next_dues}
 
 
 @router.delete("/planned/{visit_id}", status_code=204)
