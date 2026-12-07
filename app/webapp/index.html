@@ -106,8 +106,12 @@
   .tg-link {
     display: inline-flex; align-items: center; gap: 5px; margin-top: 8px; padding: 5px 12px;
     border-radius: 999px; background: var(--accent-soft); color: var(--accent);
-    font-size: 13px; font-weight: 600;
+    font-size: 13px; font-weight: 600; border: none; font-family: inherit; cursor: pointer;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+    transition: transform .1s, background .15s;
   }
+  .tg-link:active { transform: scale(.96); }
+  .tg-link.pressed { background: var(--accent); color: #fff; }
   .info { padding: 4px 14px; }
   .info-row { display: flex; justify-content: space-between; gap: 12px; padding: 11px 0; font-size: 14px; }
   .info-row + .info-row { border-top: 1px solid var(--border); }
@@ -835,7 +839,12 @@ async function openClient(id) {
         <div class="big" style="background:${colorFor(c.id)}">${initials(c.name)}</div>
         <h3>${esc(c.name)}</h3>
         <p>${esc(c.phone || 'телефон не указан')}</p>
-        ${tg ? `<button class="tg-link" onclick="clientTgAction('${esc(tg)}')">✈ ${esc(c.tg_username)}</button>` : ''}
+        ${tg ? `<button class="tg-link" data-nick="${esc(tg)}"
+          onpointerdown="tgPressStart(event, '${esc(tg)}')"
+          onpointerup="tgPressEnd(event, '${esc(tg)}')"
+          onpointercancel="tgPressCancel()"
+          onpointerleave="tgPressCancel()"
+          onclick="event.preventDefault()">✈ ${esc(c.tg_username)}</button>` : ''}
       </div>
       <div class="card info" style="margin-bottom:10px;">
         <div class="info-row"><span class="l">Авто</span><span class="v">${esc(car)}</span></div>
@@ -903,18 +912,60 @@ async function openClient(id) {
   }
 }
 
-// ---------- TG LINK ----------
-function clientTgAction(nick) {
-  const handle = '@' + nick.replace(/^@/, '');
-  const sheet = document.getElementById('sheet');
-  document.getElementById('sheetTitle').textContent = 'Telegram клиента';
-  document.getElementById('sheetBody').innerHTML = `
-    <div class="field"><label>Ник</label><input value="${esc(handle)}" disabled></div>
-    <button class="btn primary" onclick="window.open('https://t.me/${encodeURIComponent(nick)}', '_blank')">Открыть в Telegram</button>
-    <button class="btn secondary" style="margin-top:8px" onclick="copyText('${esc(handle)}').then(() => { toast('Ник скопирован'); closeSheet(); })">Скопировать ник</button>
-  `;
-  document.getElementById('backdrop').classList.add('open');
+// ---------- TG LINK: тап — переход, долгое нажатие — копирование ----------
+const TG_LONG_PRESS_MS = 450;
+let _tgTimer = null;
+let _tgLongFired = false;
+
+function openTgProfile(nick) {
+  const clean = nick.replace(/^@/, '');
+  // В Telegram Desktop/Web window.open может блокироваться — используем openLink, если есть
+  const w = window.Telegram && window.Telegram.WebApp;
+  if (w && typeof w.openTelegramLink === 'function') {
+    try { w.openTelegramLink('https://t.me/' + clean); return; } catch (e) { /* fallback */ }
+  }
+  window.open('https://t.me/' + clean, '_blank');
 }
+
+function tgPressStart(ev, nick) {
+  _tgLongFired = false;
+  const el = ev.currentTarget;
+  el.classList.add('pressed');
+  if (navigator.vibrate) navigator.vibrate(10);
+  clearTimeout(_tgTimer);
+  _tgTimer = setTimeout(() => {
+    _tgLongFired = true;
+    el.classList.remove('pressed');
+    copyTgNick(nick);
+  }, TG_LONG_PRESS_MS);
+  ev.preventDefault();
+}
+
+function tgPressEnd(ev, nick) {
+  const el = ev.currentTarget;
+  el.classList.remove('pressed');
+  clearTimeout(_tgTimer);
+  if (_tgLongFired) { _tgLongFired = false; return; }
+  openTgProfile(nick);
+  ev.preventDefault();
+}
+
+function tgPressCancel(ev) {
+  const el = ev.currentTarget;
+  if (el) el.classList.remove('pressed');
+  _tgLongFired = false;
+  clearTimeout(_tgTimer);
+}
+
+async function copyTgNick(nick) {
+  const handle = '@' + nick.replace(/^@/, '');
+  if (navigator.vibrate) navigator.vibrate([20, 40, 20]);
+  await copyText(handle);
+  toast('Ник ' + handle + ' скопирован');
+}
+
+// Старый вызов (на случай прочих мест)
+function clientTgAction(nick) { openTgProfile(nick); }
 
 // ---------- EDIT CLIENT ----------
 async function openEditClient(clientId) {
