@@ -103,7 +103,7 @@ async def on_clear_demo(message: Message) -> None:
         if master is None:
             await message.answer("Сначала нажмите /start.")
             return
-        stats = delete_clients(db, master, only_demo=True)
+        stats = delete_clients(db, master, mode="demo")
 
     await message.answer(
         f"Готово 🧹 Удалено демо-клиентов: <b>{stats['clients']}</b>.\n"
@@ -168,12 +168,123 @@ async def on_reset_confirm(callback: CallbackQuery) -> None:
         if master is None:
             await callback.message.edit_text("Мастер не найден.")
             return
-        stats = delete_clients(db, master, only_demo=False)
+        stats = delete_clients(db, master, mode="all")
 
     await callback.message.edit_text(
         f"Готово 🧹 База очищена. Удалено клиентов: <b>{stats['clients']}</b>, "
         f"визитов: {stats['services']}, планов: {stats['planned']}. Услуги сохранены.\n"
         "Можно начинать заново.",
+        reply_markup=build_webapp_keyboard(),
+    )
+
+
+
+@router.message(Command("clearmine"))
+async def on_clear_mine(message: Message) -> None:
+    """Удаляет клиентов, введённых мастером вручную (демо-клиенты остаются)."""
+    user = message.from_user
+    if user is None or user.id not in settings.admins:
+        await message.answer("Команда недоступна.")
+        return
+    from app.db.session import SessionLocal
+    from app.db.models import User
+    from app.services.reset import count_clients
+
+    with SessionLocal() as db:
+        master = db.query(User).filter_by(tg_user_id=user.id).first()
+        if master is None:
+            await message.answer("Сначала нажмите /start.")
+            return
+        n = count_clients(db, master, mode="custom")
+
+    if n == 0:
+        await message.answer("Клиентов, добавленных вручную, нет.")
+        return
+
+    kb = InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="Да, удалить", callback_data="clearmine:yes"),
+        InlineKeyboardButton(text="Отмена", callback_data="clearmine:no"),
+    ]])
+    await message.answer(
+        f"Удалить клиентов, добавленных вручную: <b>{n}</b>?\n"
+        "Демо-клиенты из /seed останутся. Действие необратимо.",
+        reply_markup=kb,
+    )
+
+
+@router.callback_query(F.data.startswith("clearmine:"))
+async def on_clear_mine_confirm(callback: CallbackQuery) -> None:
+    await callback.answer()
+    if callback.data.split(":", 1)[1] != "yes":
+        await callback.message.edit_text("Отменено.")
+        return
+    from app.db.session import SessionLocal
+    from app.db.models import User
+    from app.services.reset import delete_clients
+
+    with SessionLocal() as db:
+        master = db.query(User).filter_by(tg_user_id=callback.from_user.id).first()
+        if master is None:
+            await callback.message.edit_text("Мастер не найден.")
+            return
+        stats = delete_clients(db, master, mode="custom")
+    await callback.message.edit_text(
+        f"Готово. Удалено клиентов: <b>{stats['clients']}</b>.",
+        reply_markup=build_webapp_keyboard(),
+    )
+
+
+@router.message(Command("clearservices"))
+async def on_clear_services(message: Message) -> None:
+    """Удаляет услуги, добавленные вручную (каталог остаётся)."""
+    user = message.from_user
+    if user is None or user.id not in settings.admins:
+        await message.answer("Команда недоступна.")
+        return
+    from app.db.session import SessionLocal
+    from app.db.models import User
+    from app.services.reset import count_custom_services
+
+    with SessionLocal() as db:
+        master = db.query(User).filter_by(tg_user_id=user.id).first()
+        if master is None:
+            await message.answer("Сначала нажмите /start.")
+            return
+        n = count_custom_services(db, master)
+
+    if n == 0:
+        await message.answer("Услуг, добавленных вручную, нет.")
+        return
+
+    kb = InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="Да, удалить", callback_data="clearservices:yes"),
+        InlineKeyboardButton(text="Отмена", callback_data="clearservices:no"),
+    ]])
+    await message.answer(
+        f"Удалить услуги, добавленные вручную: <b>{n}</b>?\n"
+        "Базовый каталог останется. Действие необратимо.",
+        reply_markup=kb,
+    )
+
+
+@router.callback_query(F.data.startswith("clearservices:"))
+async def on_clear_services_confirm(callback: CallbackQuery) -> None:
+    await callback.answer()
+    if callback.data.split(":", 1)[1] != "yes":
+        await callback.message.edit_text("Отменено.")
+        return
+    from app.db.session import SessionLocal
+    from app.db.models import User
+    from app.services.reset import delete_custom_services
+
+    with SessionLocal() as db:
+        master = db.query(User).filter_by(tg_user_id=callback.from_user.id).first()
+        if master is None:
+            await callback.message.edit_text("Мастер не найден.")
+            return
+        n = delete_custom_services(db, master)
+    await callback.message.edit_text(
+        f"Готово. Удалено услуг: <b>{n}</b>.",
         reply_markup=build_webapp_keyboard(),
     )
 

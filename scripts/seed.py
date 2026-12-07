@@ -23,6 +23,7 @@ from app.db.models import (
     ServiceType,
     User,
     Vehicle,
+    VisitPart,
 )
 from app.db.session import Base, SessionLocal, engine
 
@@ -38,8 +39,9 @@ def _days_from_now(d: int) -> date:
 
 
 def _visit(client_id: int, vehicle_id: Optional[int], done_at: date,
-           items: list, mileage: Optional[int], notes: Optional[str]) -> list:
-    """Один визит = несколько услуг с общим visit_group."""
+           items: list, mileage: Optional[int], notes: Optional[str],
+           parts: list = None) -> list:
+    """Один визит = несколько услуг + запчасти с общим visit_group."""
     group = str(uuid.uuid4())
     rows = []
     for stype, title, price in items:
@@ -48,6 +50,9 @@ def _visit(client_id: int, vehicle_id: Optional[int], done_at: date,
             service_type=stype, title=title, done_at=done_at,
             mileage=mileage, price=price, notes=notes,
         ))
+    for pname, pprice in (parts or []):
+        rows.append(VisitPart(client_id=client_id, visit_group=group,
+                              name=pname, price=pprice))
     return rows
 
 
@@ -77,7 +82,8 @@ def seed_for_master(db: Session, master: User) -> int:
         # --- история визитов (1..3 визита, каждый на 1..N услуг) ---
         for v in item["visits"]:
             db.add_all(_visit(client.id, vehicle.id, v["date"], v["items"],
-                              v.get("mileage", mileage), v.get("notes")))
+                              v.get("mileage", mileage), v.get("notes"),
+                              v.get("parts")))
 
         # --- правила (по услугам, которые есть в истории) ---
         rules_map = {}
@@ -98,6 +104,9 @@ def seed_for_master(db: Session, master: User) -> int:
                     title=title, planned_for=p["date"], slot_note=p.get("slot"),
                     price=price, confirmed=p.get("confirmed", False),
                 ))
+            for pname, pprice in p.get("parts", []):
+                db.add(VisitPart(client_id=client.id, visit_group=group,
+                                 name=pname, price=pprice))
 
         created += 1
 
@@ -143,16 +152,23 @@ DEMO_CLIENTS = [
             dict(date=_months_ago(12, 10), mileage=88_000, notes="Плановое ТО",
                  items=[(ServiceType.oil, "Замена масла и масляного фильтра", 4500),
                         (ServiceType.filters, "Замена салонного фильтра", 1800),
-                        (ServiceType.engine, "Компьютерная диагностика ДВС", 3000)]),
+                        (ServiceType.engine, "Компьютерная диагностика ДВС", 3000)],
+                 parts=[("Масло Castrol Edge 5W-30, 6 л", 6500),
+                        ("Фильтр масляный MANN", 1200),
+                        ("Фильтр салонный угольный", 2500)]),
             dict(date=_months_ago(2, 0), mileage=93_500, notes="Скрип передних колодок",
                  items=[(ServiceType.oil, "Замена масла и масляного фильтра", 4500),
                         (ServiceType.brakes, "Замена передних тормозных колодок", 5500),
-                        (ServiceType.brakes, "Диагностика тормозной системы", 2000)]),
+                        (ServiceType.brakes, "Диагностика тормозной системы", 2000)],
+                 parts=[("Колодки передние Textar", 7800),
+                        ("Датчик износа колодок", 900)]),
         ],
         planned=[
             dict(date=_days_from_now(6), slot="10:00", confirmed=True,
                  items=[(ServiceType.oil, "Замена масла и масляного фильтра", 4500),
-                        (ServiceType.filters, "Замена воздушного фильтра", 1500)]),
+                        (ServiceType.filters, "Замена воздушного фильтра", 1500)],
+                 parts=[("Масло Castrol Edge 5W-30, 6 л", 6500),
+                        ("Фильтр воздушный MANN", 2400)]),
         ],
     ),
     dict(
@@ -163,7 +179,9 @@ DEMO_CLIENTS = [
             dict(date=_months_ago(24, 20), mileage=30_000, notes="Заправка перед летом",
                  items=[(ServiceType.climate, "Заправка кондиционера", 4500)]),
             dict(date=_months_ago(2, 0), mileage=59_900, notes=None,
-                 items=[(ServiceType.oil, "Замена масла и масляного фильтра", 4500)]),
+                 items=[(ServiceType.oil, "Замена масла и масляного фильтра", 4500)],
+                 parts=[("Масло BMW TwinPower 5W-30, 7 л", 9200),
+                        ("Фильтр масляный BMW", 1600)]),
         ],
         planned=[
             dict(date=_days_from_now(20), slot="14:00", confirmed=False,
@@ -178,14 +196,17 @@ DEMO_CLIENTS = [
             dict(date=_months_ago(12, 5), mileage=41_000, notes="Проверка АКБ",
                  items=[(ServiceType.battery, "Проверка / замена АКБ", 1500)]),
             dict(date=_months_ago(6, 0), mileage=44_200, notes=None,
-                 items=[(ServiceType.oil, "Замена масла и масляного фильтра", 4500)]),
+                 items=[(ServiceType.oil, "Замена масла и масляного фильтра", 4500)],
+                 parts=[("Масло Castrol 5W-30, 4 л", 5200),
+                        ("Фильтр масляный MANN", 1100)]),
             dict(date=_months_ago(3, 0), mileage=46_500, notes="Шиномонтаж на зиму",
                  items=[(ServiceType.tires, "Шиномонтаж (комплект)", 6000)]),
         ],
         planned=[
             dict(date=_days_from_now(4), slot="16:30", confirmed=False,
                  items=[(ServiceType.brakes, "Замена задних тормозных колодок", 5000),
-                        (ServiceType.brakes, "Диагностика тормозной системы", 2000)]),
+                        (ServiceType.brakes, "Диагностика тормозной системы", 2000)],
+                 parts=[("Колодки задние Brembo", 6900)]),
         ],
     ),
     dict(
@@ -198,7 +219,11 @@ DEMO_CLIENTS = [
             dict(date=_months_ago(7, 0), mileage=109_000, notes="ТО",
                  items=[(ServiceType.oil, "Замена масла и масляного фильтра", 4500),
                         (ServiceType.filters, "Замена воздушного фильтра", 1500),
-                        (ServiceType.filters, "Замена салонного фильтра", 1800)]),
+                        (ServiceType.filters, "Замена салонного фильтра", 1800)],
+                 parts=[("Масло Mobil 1 ESP 5W-30, 6.5 л", 8400),
+                        ("Фильтр масляный MANN", 1400),
+                        ("Фильтр воздушный MANN", 2300),
+                        ("Фильтр салонный угольный", 2700)]),
         ],
         planned=[
             dict(date=_days_from_now(12), slot="09:30", confirmed=True,
@@ -214,7 +239,9 @@ DEMO_CLIENTS = [
                  items=[(ServiceType.engine, "Компьютерная диагностика ДВС", 3000)]),
             dict(date=_months_ago(4, 0), mileage=139_400, notes=None,
                  items=[(ServiceType.oil, "Замена масла и масляного фильтра", 4500),
-                        (ServiceType.filters, "Замена топливного фильтра", 4500)]),
+                        (ServiceType.filters, "Замена топливного фильтра", 4500)],
+                 parts=[("Масло Liqui Moly 5W-30, 5 л", 6400),
+                        ("Фильтр топливный MANN", 4900)]),
         ],
         planned=[],
     ),

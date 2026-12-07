@@ -11,22 +11,31 @@ from app.db.models import (
     Service,
     User,
     Vehicle,
+    VisitPart,
 )
 
 
-def count_clients(db: Session, master: User) -> int:
-    return db.query(Client).filter_by(owner_id=master.id).count()
+def count_clients(db: Session, master: User, mode: str = "all") -> int:
+    q = db.query(Client).filter_by(owner_id=master.id)
+    if mode == "demo":
+        q = q.filter(Client.is_demo.is_(True))
+    elif mode == "custom":
+        q = q.filter(Client.is_demo.is_(False))
+    return q.count()
 
 
-def delete_clients(db: Session, master: User, only_demo: bool = False) -> dict:
+def delete_clients(db: Session, master: User, only_demo: bool = False, mode: str = None) -> dict:
     """Удаляет клиентов мастера вместе с их визитами, авто и планами.
 
     Услуги (шаблоны) и напоминания-правила мастера сохраняются.
     only_demo=True — только помеченных is_demo. Возвращает счётчики удалённого.
     """
+    mode = mode or ("demo" if only_demo else "all")
     q = db.query(Client).filter_by(owner_id=master.id)
-    if only_demo:
+    if mode == "demo":
         q = q.filter(Client.is_demo.is_(True))
+    elif mode == "custom":
+        q = q.filter(Client.is_demo.is_(False))
     clients = q.all()
     ids = [c.id for c in clients]
     stats = {"clients": len(ids), "services": 0, "planned": 0,
@@ -54,7 +63,34 @@ def delete_clients(db: Session, master: User, only_demo: bool = False) -> dict:
 
     stats["vehicles"] = db.query(Vehicle).filter(Vehicle.client_id.in_(ids)).delete(synchronize_session=False)
     stats["messages"] = db.query(MessageLog).filter(MessageLog.client_id.in_(ids)).delete(synchronize_session=False)
+    db.query(VisitPart).filter(VisitPart.client_id.in_(ids)).delete(synchronize_session=False)
     stats["rules_kept"] = db.query(Rule).filter(Rule.client_id.is_(None)).count()
     db.query(Client).filter(Client.id.in_(ids)).delete(synchronize_session=False)
     db.commit()
     return stats
+
+
+def count_custom_services(db: Session, master: User) -> int:
+    """Услуги, которых нет в базовом каталоге (добавлены вручную)."""
+    from app.api.templates import DEFAULTS
+    from app.db.models import ServiceTemplate
+
+    catalog = {d[1].lower() for d in DEFAULTS}
+    rows = db.query(ServiceTemplate).filter_by(owner_id=master.id).all()
+    return sum(1 for t in rows if t.title.lower() not in catalog)
+
+
+def delete_custom_services(db: Session, master: User) -> int:
+    """Удаляет услуги, добавленные вручную (не из каталога)."""
+    from app.api.templates import DEFAULTS
+    from app.db.models import ServiceTemplate
+
+    catalog = {d[1].lower() for d in DEFAULTS}
+    rows = db.query(ServiceTemplate).filter_by(owner_id=master.id).all()
+    removed = 0
+    for t in rows:
+        if t.title.lower() not in catalog:
+            db.delete(t)
+            removed += 1
+    db.commit()
+    return removed
