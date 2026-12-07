@@ -96,6 +96,17 @@
 
   /* Client detail */
   .back { background: none; border: none; color: var(--accent); font-size: 15px; font-weight: 600; cursor: pointer; padding: 0 4px 0 0; }
+  .hero-top {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 8px;
+  }
+  .hero-top .back { margin: 0; }
+  .icon-btn {
+    width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--card-2); color: var(--text); font-size: 16px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; font-family: inherit;
+  }
+  .icon-btn:active { transform: scale(.94); }
   .hero { text-align: center; padding: 18px 0 10px; }
   .hero .big {
     width: 64px; height: 64px; border-radius: 50%; margin: 0 auto 10px;
@@ -834,7 +845,10 @@ async function openClient(id) {
     const tg = (c.tg_username || '').replace(/^@/, '');
 
     let html = `
-      <button class="back" onclick="renderClients()">‹ Назад</button>
+      <div class="hero-top">
+        <button class="back" onclick="renderClients()">‹ Назад</button>
+        <button class="icon-btn" onclick="openEditClient(${c.id})" title="Изменить данные">✏️</button>
+      </div>
       <div class="hero">
         <div class="big" style="background:${colorFor(c.id)}">${initials(c.name)}</div>
         <h3>${esc(c.name)}</h3>
@@ -851,8 +865,7 @@ async function openClient(id) {
         <div class="info-row"><span class="l">Пробег</span><span class="v">${vehicle?.current_mileage ? vehicle.current_mileage.toLocaleString('ru-RU') + ' км' : '—'}</span></div>
         <div class="info-row"><span class="l">Визитов</span><span class="v">${services.length}</span></div>
         ${c.notes ? `<div class="info-row"><span class="l">Заметка</span><span class="v">${esc(c.notes)}</span></div>` : ''}
-      </div>
-      <button class="btn secondary" onclick="openEditClient(${c.id})">✏️ Изменить данные</button>`;
+      </div>`;
 
     // Напоминания по правилам (созревшие / ближайшие)
     if (reminders.length) {
