@@ -160,21 +160,21 @@
   .tl .m { font-size: 13px; color: var(--text-2); }
   .planned { padding: 10px 12px; }
   .plan { display: flex; gap: 10px; padding: 10px 12px; border-radius: 12px; margin-bottom: 8px; background: var(--green-soft); border: 1px solid rgba(46,182,125,.35); }
-  .plan.tent { background: var(--amber-soft); border-color: rgba(224,168,0,.4); }
+  .plan.tent { background: var(--card-2); border-color: var(--border); }
   .plan .pi { flex: 1; }
   .plan .pd { font-size: 13px; font-weight: 700; color: var(--green); }
-  .plan.tent .pd { color: var(--amber); }
+  .plan.tent .pd { color: var(--text-2); }
   .plan .pt { font-size: 14px; font-weight: 600; }
   .plan .pm { font-size: 12px; color: var(--text-2); }
   .pnote { color: var(--text-2); font-style: italic; margin-top: 2px; }
   .plan .tag { font-size: 10px; font-weight: 700; text-transform: uppercase; padding: 3px 7px; border-radius: 6px; height: fit-content; }
   .plan .tag { background: var(--green); color: #fff; }
-  .plan.tent .tag { background: var(--amber); color: #3a2c00; }
+  .plan.tent .tag { background: var(--border); color: var(--text-2); }
   .done-btn {
     margin: -2px 0 12px; padding: 9px; font-size: 13.5px; border-radius: 10px;
     background: var(--green-soft); color: var(--green); border: 1px solid rgba(46,182,125,.4);
   }
-  .plan.tent + .done-btn { background: var(--amber-soft); color: var(--amber); border-color: rgba(224,168,0,.45); }
+  .plan.tent + .done-btn { background: var(--card-2); color: var(--text-2); border-color: var(--border); }
 
   .plan-actions { display: flex; gap: 8px; margin: -2px 0 8px; align-items: stretch; }
   .plan-actions .done-btn { flex: 1 1 auto; margin: 0; white-space: nowrap; }
@@ -1020,7 +1020,7 @@ async function openClient(id) {
           ? `<span class="badge due">${overdue === 0 ? 'сегодня' : overdue + ' дн. назад'}</span>`
           : `<span class="badge soon">через ${-overdue} дн.</span>`;
         return `<div class="row" onclick="openReminderMsg(${c.id}, '${r.service_type}')">
-          <div class="main"><b>${TYPE_LABEL[r.service_type] || 'Работа'}</b><span>${esc(r.due_at)}</span></div>
+          <div class="main"><b>${TYPE_LABEL[r.service_type] || 'Работа'}</b><span>${fmtDate(r.due_at)}</span></div>
           <span class="badge soon write-btn">Написать</span>
         </div>`;
       }).join('');
@@ -1035,7 +1035,7 @@ async function openClient(id) {
       html += planned.map(p => {
         const tent = !p.confirmed;
         return `<div class="plan ${tent ? 'tent' : ''}">
-          <div class="pi"><div class="pd">${esc(p.planned_for)}</div>
+          <div class="pi"><div class="pd">${fmtDate(p.planned_for)}</div>
           <div class="pt">${TYPE_LABEL[p.service_type] || 'Работа'}</div>
           <div class="pm">${esc(p.slot_note || '')}${p.price ? ' · ' + Number(p.price).toLocaleString('ru-RU') + ' ₽' : ''}</div>
           ${p.notes ? `<div class="pm pnote">${esc(p.notes)}</div>` : ''}</div>
@@ -1052,14 +1052,15 @@ async function openClient(id) {
 
     if (visits.length) {
       html += `<div class="section-title">История визитов</div><div class="card timeline">`;
-      html += visits.map(v => {
+      const visitsSorted = [...visits].sort((a, b) => String(b.done_at).localeCompare(String(a.done_at)));
+      html += visitsSorted.map(v => {
         const items = (v.items || []).map(it => {
           const pr = it.price ? ' · ' + Number(it.price).toLocaleString('ru-RU') + ' ₽' : '';
           return `<div class="t">${TYPE_LABEL[it.service_type] || 'Работа'}${pr}</div>`;
         }).join('');
         const total = (v.items || []).length > 1 && v.total
           ? `<div class="m">Итого: ${Number(v.total).toLocaleString('ru-RU')} ₽</div>` : '';
-        return `<div class="tl"><div class="d">${esc(v.done_at)}</div>
+        return `<div class="tl"><div class="d">${fmtDate(v.done_at)}</div>
           ${items}${total}
           ${v.mileage ? `<div class="m">${Number(v.mileage).toLocaleString('ru-RU')} км</div>` : ''}
           ${v.notes ? `<div class="m pnote">${esc(v.notes)}</div>` : ''}</div>`;
@@ -1687,6 +1688,13 @@ function numOrNull(id) {
   const v = el.value.replace(/\s/g, '');
   return v ? parseInt(v, 10) : null;
 }
+function fmtDate(iso) {
+  // dd-mm-yyyy из 'yyyy-mm-dd'
+  if (!iso) return '';
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso));
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : String(iso);
+}
+
 function humanDate(iso) {
   try {
     return new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
