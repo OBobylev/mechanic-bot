@@ -189,8 +189,9 @@ def add_visit(
     vehicle = db.query(Vehicle).filter_by(client_id=client.id).first()
     done_at = payload.done_at or date.today()
 
-    # Будущая дата → это план, а не факт
-    if done_at > date.today():
+    # Сегодня и позже → это план/запись, а не состоявшийся визит.
+    # «Был» возможен только для прошедших дат.
+    if done_at >= date.today():
         db.add(PlannedVisit(
             client_id=client.id,
             service_type=payload.service_type,
